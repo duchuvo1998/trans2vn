@@ -1,0 +1,40 @@
+# Trans2VN Serving Configuration — Oracle Cloud Always Free A1
+# Target Hardware: 2 OCPU ARM64 (Ampere Altra) / 12 GB RAM / 10 TB egress
+# Hard Invariants:
+#   - Zero PyTorch / Transformers / FastAPI at runtime
+#   - permessage_deflate MUST remain false
+#   - Heartbeat every 25s (avoids Cloudflare 100s timeout & Chrome MV3 30s SW sleep)
+#   - Auth token MUST be supplied via TRANS2VN_AUTH_TOKEN env var (never hardcoded)
+
+server:
+  host: "0.0.0.0"
+  port: 8765
+  auth_token_env: "TRANS2VN_AUTH_TOKEN"
+  permessage_deflate: false
+  heartbeat_sec: 25
+  auth_timeout_sec: 10.0
+  allow_remote_pcm16: false
+
+nmt:
+  workers: 2
+  intra_threads: 1
+  inter_threads: 1
+  lru_cache_size: 50000
+  compute_type: "int8"
+  beam_size: 1
+  model_dirs:
+    en: "/models/ct2/en-vi-int8"
+    ja: "/models/ct2/ja-vi-int8"
+    zh: "/models/ct2/zh-vi-int8"
+
+asr:
+  max_asr_sessions: 2
+  drm_silence_sec: 3.0
+  num_threads: 1
+  model_dir: "/models/sherpa-onnx"
+
+session:
+  max_sessions: 1024
+  ttl_sec: 1800
+  max_prev: 5
+  max_glossary: 200

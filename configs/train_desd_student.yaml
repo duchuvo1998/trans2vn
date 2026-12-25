@@ -1,0 +1,105 @@
+# trans2vn — Pure NMT DESD v2 Sweet-Spot Student Configuration
+# Architecture: Deep-Encoder (6 layers) / Shallow-Decoder (2 layers)
+# Targets:
+#   - EN->VI: 3-way tied 16k vocab (~15.78M params, ~15.5 MB INT8)
+#   - JA->VI / ZH->VI: Asymmetric 2-way tying src=16k / tgt=10k pure VI (~18.98M params, ~18.6 MB INT8)
+#   - CPU latency target: 5-14 ms / sentence (CTranslate2 INT8 + vmap shortlist + beam_size=1)
+
+run_name: trans2vn_desd_v2_student
+src_lang: en
+tgt_lang: vi
+license: Apache-2.0
+
+model:
+  d_model: 320
+  n_heads: 5
+  d_ff: 1280
+  n_enc_layers: 6
+  n_dec_layers: 2
+  dropout: 0.1
+  max_seq_len: 256
+  linear_bias: false
+  pad_id: 0
+  bos_id: 1
+  eos_id: 2
+  unk_id: 3
+
+pair_profiles:
+  en:
+    tying_mode: 3way
+    src_vocab_size: 16000
+    tgt_vocab_size: 16000
+  ja:
+    tying_mode: asym_2way
+    src_vocab_size: 16000
+    tgt_vocab_size: 10000
+  zh:
+    tying_mode: asym_2way
+    src_vocab_size: 16000
+    tgt_vocab_size: 10000
+
+tokenizer:
+  model_type: unigram
+  character_coverage: 0.9995
+  byte_fallback: true
+  split_digits: true
+  normalization_rule_name: nmt_nfkc
+
+distillation:
+  # 100% Apache-2.0 teachers ONLY (NLLB-200 / SeamlessM4T CC-BY-NC strictly forbidden)
+  primary_teacher: Qwen/Qwen2.5-7B-Instruct
+  fallback_teachers:
+    - google/madlad400-3b-mt
+    - Qwen/Qwen2.5-1.5B-Instruct
+    - Helsinki-NLP/opus-mt-en-vi
+    - Helsinki-NLP/opus-mt-ja-vi
+    - Helsinki-NLP/opus-mt-zh-vi
+  dialogue_chunk_min_turns: 10
+  dialogue_chunk_max_turns: 20
+
+data:
+  train_data: data/sample/train.jsonl
+  valid_data: data/sample/valid.jsonl
+  replay_data: data/sample/train.jsonl
+  replay_mix_ratio: 0.25
+  opencc_mode: tw2sp
+  vietnamese_unicode: NFC
+  tag_dropout: 0.25
+  max_prev_context: 3
+
+training:
+  output_dir: artifacts/checkpoints/desd_v2_student
+  max_tokens: 2048
+  max_sentences: 128
+  grad_accum: 16
+  learning_rate: 0.0005
+  weight_decay: 0.01
+  warmup_steps: 400
+  label_smoothing: 0.1
+  max_epochs: 10
+  max_steps: 50000
+  eval_every_steps: 500
+  save_every_steps: 500
+  last_k_checkpoints: 2
+  wake_lock: true
+  seed: 42
+  device: null
+  precision: null
+
+decoding:
+  beam_size: 1
+  repetition_penalty: 1.08
+  no_repeat_ngram_size: 3
+  max_length_cap: 128
+  length_ratio: 2.5
+  length_offset: 10
+
+export:
+  ctranslate2_quantization: int8
+  onnx_quantization: int8
+  coreml_precision: FLOAT16
+  vmap_top_k_per_src: 50
+
+quality_gate:
+  max_delta_chrf: 0.5
+  require_vietnamese_nfc: true

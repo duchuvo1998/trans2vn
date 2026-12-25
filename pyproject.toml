@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trans2vn"
+version = "0.1.0"
+description = "Ultra-low latency EN/JA/ZH -> VI live video subtitle translation system (Pure NMT DESD + Free VPS WS + Chrome/Safari Extension + System-Wide)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+dependencies = [
+    "pyyaml>=6.0",
+    "jsonschema>=4.17",
+]
+
+[project.optional-dependencies]
+# Zero-PyTorch production serving stack (Oracle A1 / PC Tunnel / Local Sidecar)
+serve = [
+    "websockets>=12.0",
+    "uvloop>=0.19; sys_platform != 'win32'",
+    "ctranslate2>=4.0",
+    "sentencepiece>=0.2.0",
+    "opencc-python-reimplemented>=0.1.7",
+]
+# Optional lightweight streaming ASR on CPU/ARM64
+asr = [
+    "sherpa-onnx>=1.10",
+    "numpy>=1.24",
+    "opuslib>=3.0.1",
+]
+# Training stack (PC with 4-8GB GPU / Apple MPS / CPU / Kaggle-Colab Free)
+train = [
+    "torch>=2.2",
+    "sentencepiece>=0.2.0",
+    "sacrebleu>=2.4",
+    "numpy>=1.24",
+    "opencc-python-reimplemented>=0.1.7",
+]
+# Optional ONNX / CoreML export tools
+export = [
+    "onnx>=1.16",
+    "onnxruntime>=1.18",
+]
+# Optional Apache-2.0 teacher distillation (Kaggle/Colab Free)
+teacher = [
+    "transformers>=4.44",
+    "accelerate>=0.33",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+
+[project.scripts]
+trans2vn = "trans2vn.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

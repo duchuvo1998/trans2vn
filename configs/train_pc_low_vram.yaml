@@ -1,0 +1,89 @@
+# trans2vn — PC Low-VRAM Training / Incremental Fine-Tune Configuration (v1 OPUS-MT / Lightweight DESD)
+# Targets:
+#   - NVIDIA 4-8 GB VRAM (GTX 1660 fp16+NaN-guard, RTX 3050/3060 bf16)
+#   - Apple Silicon MPS (8-16 GB unified RAM, fp16, bitsandbytes disabled)
+#   - CPU-only PC (fp32, smoke tests & small domain fine-tuning 1k-20k pairs)
+
+run_name: trans2vn_pc_low_vram
+src_lang: en
+tgt_lang: vi
+license: Apache-2.0
+
+# Optional v1 base model for HuggingFace OPUS-MT fine-tuning (100% Apache-2.0)
+v1_base_models:
+  en: Helsinki-NLP/opus-mt-en-vi
+  ja: Helsinki-NLP/opus-mt-ja-vi
+  zh: Helsinki-NLP/opus-mt-zh-vi
+
+model:
+  d_model: 256
+  n_heads: 4
+  d_ff: 1024
+  n_enc_layers: 6
+  n_dec_layers: 1
+  dropout: 0.1
+  max_seq_len: 256
+  linear_bias: false
+  pad_id: 0
+  bos_id: 1
+  eos_id: 2
+  unk_id: 3
+
+pair_profiles:
+  en:
+    tying_mode: 3way
+    src_vocab_size: 16000
+    tgt_vocab_size: 16000
+  ja:
+    tying_mode: asym_2way
+    src_vocab_size: 16000
+    tgt_vocab_size: 8000
+  zh:
+    tying_mode: asym_2way
+    src_vocab_size: 16000
+    tgt_vocab_size: 8000
+
+data:
+  train_data: data/sample/train.jsonl
+  valid_data: data/sample/valid.jsonl
+  # Mix 20-30% general bilingual data when running `--resume-from` domain fine-tune to prevent forgetting
+  replay_data: data/sample/train.jsonl
+  replay_mix_ratio: 0.25
+  opencc_mode: tw2sp
+  vietnamese_unicode: NFC
+  tag_dropout: 0.25
+  max_prev_context: 3
+
+training:
+  output_dir: artifacts/checkpoints/pc_low_vram
+  # Dynamic Token-Budget Batching (never fix batch size by sentence count -> OOM-proof)
+  max_tokens: 2048
+  max_sentences: 96
+  grad_accum: 16
+  learning_rate: 0.0003
+  weight_decay: 0.01
+  warmup_steps: 200
+  label_smoothing: 0.1
+  max_epochs: 5
+  max_steps: 5000
+  eval_every_steps: 250
+  save_every_steps: 250
+  # Atomic checkpointing (.tmp -> fsync -> os.replace), keep latest 2 + best
+  last_k_checkpoints: 2
+  wake_lock: true
+  seed: 42
+  # null = auto-detect CUDA (bf16/fp16+NaN-guard) -> Apple MPS (fp16) -> CPU (fp32)
+  device: null
+  precision: null
+
+decoding:
+  beam_size: 1
+  repetition_penalty: 1.08
+  no_repeat_ngram_size: 3
+  max_length_cap: 128
+  length_ratio: 2.5
+  length_offset: 10
+
+quality_gate:
+  max_delta_chrf: 0.5
+  require_vietnamese_nfc: true

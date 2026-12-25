@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# Model artifacts & heavy checkpoints (NEVER commit to Git)
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.bin
+*.safetensors
+*.mlpackage/
+*.model
+outputs/
+models/
+checkpoints/
+
+# Secrets & Tunnel credentials (NEVER commit to Git)
+.env
+.env.*
+*.pem
+*.key
+*cloudflared*.json
+*credentials*.json
+deploy/secrets/
+
+# OS / IDE / Scratch
+.DS_Store
+Thumbs.db
+tmp/
+*.log
