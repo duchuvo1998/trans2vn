@@ -1,0 +1,31 @@
+# Trans2VN Caddyfile — Auto TLS (Let's Encrypt) wss:// Reverse Proxy for Oracle A1 VPS
+# Usage: set TRANS2VN_DOMAIN=oci.yourdomain.com in environment before launching Caddy.
+
+{$TRANS2VN_DOMAIN:oci.example.com} {
+	encode zstd gzip
+
+	# WebSocket endpoint (trans2vn protocol disables permessage-deflate at WS layer)
+	@websocket {
+		path /ws
+	}
+
+	reverse_proxy @websocket trans2vn-server:8765 {
+		flush_interval -1
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		transport http {
+			read_timeout 3600s
+			write_timeout 3600s
+			dial_timeout 5s
+		}
+	}
+
+	handle /health {
+		respond "ok" 200
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+	}
+}

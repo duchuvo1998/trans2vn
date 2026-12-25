@@ -1,0 +1,11 @@
+# Cloudflare Workers + KV configuration for Trans2VN Endpoint Discovery Registry
+# Replace `id` with your own KV Namespace ID via `wrangler kv:namespace create ENDPOINTS_KV`
+# Set admin secret via `wrangler secret put ADMIN_TOKEN` (NEVER commit real tokens!)
+
+name = "trans2vn-endpoints"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[[kv_namespaces]]
+binding = "ENDPOINTS_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

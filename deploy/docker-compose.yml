@@ -1,0 +1,41 @@
+# Trans2VN Production Stack: Zero-PyTorch WS Server + Cloudflare Named Tunnel
+# Required .env variables (NEVER commit .env or tunnel credentials JSON to Git):
+#   TRANS2VN_AUTH_TOKEN=<strong-random-token>
+#   CLOUDFLARE_TUNNEL_TOKEN=<cloudflare-named-tunnel-token>
+
+services:
+  trans2vn-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: trans2vn-server:latest
+    container_name: trans2vn-server
+    restart: unless-stopped
+    environment:
+      TRANS2VN_AUTH_TOKEN: "${TRANS2VN_AUTH_TOKEN:?Set TRANS2VN_AUTH_TOKEN in .env}"
+      TRANS2VN_HOST: "0.0.0.0"
+      TRANS2VN_PORT: "8765"
+      TRANS2VN_MAX_ASR_SESSIONS: "${TRANS2VN_MAX_ASR_SESSIONS:-2}"
+      TRANS2VN_NMT_INTRA_THREADS: "${TRANS2VN_NMT_INTRA_THREADS:-1}"
+      TRANS2VN_NMT_INTER_THREADS: "${TRANS2VN_NMT_INTER_THREADS:-1}"
+      TRANS2VN_LRU_CACHE_SIZE: "${TRANS2VN_LRU_CACHE_SIZE:-50000}"
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ../configs/serve_oracle_a1.yaml:/app/configs/serve_oracle_a1.yaml:ro
+      - ../models:/models:ro
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+
+  # Cloudflare Named Tunnel (fixed hostname wss://home.<domain> — NEVER Quick Tunnel)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: trans2vn-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}"
+    depends_on:
+      - trans2vn-server
