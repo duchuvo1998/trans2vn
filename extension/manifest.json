@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "Trans2VN — Live Subtitle Translator",
+  "short_name": "Trans2VN",
+  "version": "0.2.0",
+  "description": "Ultra-light EN/JA/ZH to Vietnamese live video subtitle and audio translator for Chrome and Safari.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "optional_permissions": [
+    "tabCapture",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "src/background/ws_manager.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Trans2VN Live Subtitle"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/injected/network_hook.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "src/content/subtitle_parser.js",
+        "src/content/subtitle_timeline.js",
+        "src/content/audio_capture.js",
+        "src/content/overlay.js",
+        "src/content/caption_interceptor.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/injected/network_hook.js",
+        "src/content/pcm_worklet.js",
+        "src/wasm/wasm_translator.js"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
