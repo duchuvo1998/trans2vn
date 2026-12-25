@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trans2vn.local/contracts/protocol.schema.json",
+  "title": "Trans2VN Ultra-Light WebSocket Protocol",
+  "description": "Short-key JSON control/NMT frames + 6-byte binary audio header specification (permessage-deflate disabled, 25s heartbeat).",
+  "x-binary-frame-spec": {
+    "header_bytes": 6,
+    "layout": [
+      {"offset": 0, "size": 1, "name": "msg_type", "values": {"1": "opus_audio", "2": "end_of_utterance_flush", "3": "pcm16_local_only"}},
+      {"offset": 1, "size": 1, "name": "lang_flags", "values": {"0": "auto", "1": "en", "2": "ja", "3": "zh"}},
+      {"offset": 2, "size": 4, "name": "seq_id", "encoding": "uint32_le"}
+    ],
+    "payload_offset": 6
+  },
+  "oneOf": [
+    {
+      "title": "ClientAuth",
+      "type": "object",
+      "required": ["t", "k", "v"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "auth"},
+        "k": {"type": "string", "minLength": 1},
+        "v": {"type": "integer", "const": 1}
+      }
+    },
+    {
+      "title": "ServerAuthOk",
+      "type": "object",
+      "required": ["t", "lanes", "max_asr"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "ok"},
+        "lanes": {"type": "array", "items": {"enum": ["nmt", "asr"]}},
+        "max_asr": {"type": "integer", "minimum": 0}
+      }
+    },
+    {
+      "title": "HeartbeatPing",
+      "type": "object",
+      "required": ["t", "ts"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "p"},
+        "ts": {"type": "integer", "minimum": 0}
+      }
+    },
+    {
+      "title": "HeartbeatPong",
+      "type": "object",
+      "required": ["t", "ts"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "q"},
+        "ts": {"type": "integer", "minimum": 0}
+      }
+    },
+    {
+      "title": "ClientContextInit",
+      "type": "object",
+      "required": ["t", "sid"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "ctx"},
+        "sid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "dom": {"type": "string", "enum": ["general", "vlog", "tech", "news", "movie", "anime", "game", "wuxia"]},
+        "reg": {"type": "string", "enum": ["auto", "minh-ban", "toi-ban", "anh-em", "em-anh", "tao-may", "to-cau", "ta-nguoi"]},
+        "gl": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "array",
+            "prefixItems": [{"type": "string", "minLength": 1}, {"type": "string", "minLength": 1}],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    {
+      "title": "ServerContextAck",
+      "type": "object",
+      "required": ["t", "sid", "ok"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "ctx"},
+        "sid": {"type": "string", "minLength": 1},
+        "ok": {"type": "integer", "enum": [0, 1]}
+      }
+    },
+    {
+      "title": "ClientTranslateSingle",
+      "type": "object",
+      "required": ["t", "q", "l", "s"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "tr"},
+        "q": {"type": "integer", "minimum": 0},
+        "l": {"type": "integer", "enum": [0, 1, 2, 3]},
+        "sid": {"type": "string", "maxLength": 128},
+        "spk": {"type": "string", "enum": ["A", "B", "N"]},
+        "s": {"type": "string", "minLength": 1, "maxLength": 2000}
+      }
+    },
+    {
+      "title": "ServerTranslateSingle",
+      "type": "object",
+      "required": ["t", "q", "l", "o", "ms", "c"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "tr"},
+        "q": {"type": "integer", "minimum": 0},
+        "l": {"type": "integer", "enum": [1, 2, 3]},
+        "o": {"type": "string"},
+        "ms": {"type": "number", "minimum": 0},
+        "c": {"type": "integer", "enum": [0, 1]}
+      }
+    },
+    {
+      "title": "ClientTranslateBatch",
+      "description": "Only sends [cueId, text] — client keeps [startMs, endMs] locally.",
+      "type": "object",
+      "required": ["t", "q", "l", "c"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "b"},
+        "q": {"type": "integer", "minimum": 0},
+        "l": {"type": "integer", "enum": [0, 1, 2, 3]},
+        "sid": {"type": "string", "maxLength": 128},
+        "c": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "array",
+            "prefixItems": [{"type": "integer", "minimum": 0}, {"type": "string", "maxLength": 2000}],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    {
+      "title": "ServerTranslateBatch",
+      "type": "object",
+      "required": ["t", "q", "l", "c", "ms"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "b"},
+        "q": {"type": "integer", "minimum": 0},
+        "l": {"type": "integer", "enum": [1, 2, 3]},
+        "c": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [{"type": "integer", "minimum": 0}, {"type": "string"}],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "ms": {"type": "number", "minimum": 0}
+      }
+    },
+    {
+      "title": "ServerAudioCaption",
+      "type": "object",
+      "required": ["t", "q", "f", "l", "s", "o", "ams", "nms"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "cap"},
+        "q": {"type": "integer", "minimum": 0},
+        "f": {"type": "integer", "enum": [0, 1]},
+        "l": {"type": "integer", "enum": [1, 2, 3]},
+        "s": {"type": "string"},
+        "o": {"type": "string"},
+        "ams": {"type": "number", "minimum": 0},
+        "nms": {"type": "number", "minimum": 0}
+      }
+    },
+    {
+      "title": "ServerError",
+      "type": "object",
+      "required": ["t", "code", "msg"],
+      "additionalProperties": false,
+      "properties": {
+        "t": {"const": "err"},
+        "q": {"type": "integer", "minimum": 0},
+        "code": {
+          "type": "string",
+          "enum": [
+            "ERR_UNAUTHORIZED",
+            "ERR_BAD_FRAME",
+            "ERR_ASR_CAPACITY",
+            "ERR_DRM_SILENCE",
+            "ERR_RATE_LIMIT",
+            "ERR_INTERNAL"
+          ]
+        },
+        "msg": {"type": "string"}
+      }
+    }
+  ]
+}

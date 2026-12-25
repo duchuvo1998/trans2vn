@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trans2vn.local/contracts/endpoints.schema.json",
+  "title": "Trans2VN Endpoint Discovery Registry",
+  "description": "Served by Cloudflare Workers + KV for ordered client failover (<3s).",
+  "type": "object",
+  "required": ["version", "ttlSec", "endpoints"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"type": "integer", "minimum": 1},
+    "ttlSec": {"type": "integer", "minimum": 10, "maximum": 3600},
+    "endpoints": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "url", "priority", "lanes"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "url": {"type": "string", "pattern": "^wss?://"},
+          "priority": {"type": "integer", "minimum": 1},
+          "lanes": {"type": "array", "items": {"enum": ["nmt", "asr"]}, "minItems": 1},
+          "audioCodec": {"type": "string", "enum": ["pcm16", "opus"], "default": "opus"},
+          "healthy": {"type": "boolean", "default": true}
+        }
+      }
+    }
+  }
+}

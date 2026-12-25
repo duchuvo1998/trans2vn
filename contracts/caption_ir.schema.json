@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trans2vn.local/contracts/caption_ir.schema.json",
+  "title": "Canonical Caption IR",
+  "description": "Normalized subtitle track representation shared by Python and JS parsers before batch translation.",
+  "type": "object",
+  "required": ["format", "cues"],
+  "additionalProperties": false,
+  "properties": {
+    "videoId": {"type": "string"},
+    "format": {"type": "string", "enum": ["vtt", "srt", "json3", "bcc", "ttml", "ass", "track", "dom"]},
+    "srcLang": {"type": "string", "enum": ["auto", "en", "ja", "zh"]},
+    "cues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "startMs", "endMs", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "integer", "minimum": 0},
+          "startMs": {"type": "integer", "minimum": 0},
+          "endMs": {"type": "integer", "minimum": 0},
+          "text": {"type": "string"},
+          "isRolling": {"type": "boolean", "default": false},
+          "speaker": {"type": "string", "enum": ["A", "B", "N"], "default": "N"}
+        }
+      }
+    }
+  }
+}
