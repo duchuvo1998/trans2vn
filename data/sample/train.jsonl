@@ -1,0 +1,32 @@
+{"src_lang":"en","dom":"vlog","reg":"minh-ban","src":"Welcome back to the channel everyone!","tgt":"Chào mừng cả nhà đã quay lại kênh nhé!"}
+{"src_lang":"en","dom":"vlog","reg":"minh-ban","prev":["Welcome back to the channel everyone!"],"src":"Today I will show you how this works.","tgt":"Hôm nay mình sẽ chỉ cho mọi người cách cái này hoạt động nha."}
+{"src_lang":"en","dom":"tech","reg":"toi-ban","src":"Let us deploy the WebSocket server on a free VPS.","tgt":"Chúng ta hãy triển khai máy chủ WebSocket trên một VPS miễn phí."}
+{"src_lang":"en","dom":"tech","reg":"toi-ban","src":"Please make sure your API token is kept private.","tgt":"Anh chị vui lòng đảm bảo mã API token được giữ kín ạ."}
+{"src_lang":"en","dom":"movie","reg":"anh-em","spk":"A","src":"What are you doing out here so late?","tgt":"Muộn thế này rồi em còn làm gì ngoài đây đấy?"}
+{"src_lang":"en","dom":"movie","reg":"em-anh","spk":"B","prev":["What are you doing out here so late?"],"src":"I was waiting for you to come home.","tgt":"Em đang đợi anh về nhà mà."}
+{"src_lang":"en","dom":"game","reg":"tao-may","src":"Watch out, someone is behind you!","tgt":"Cẩn thận, có đứa sau lưng mày kìa!"}
+{"src_lang":"en","dom":"game","reg":"tao-may","prev":["Watch out, someone is behind you!"],"src":"No way, I almost got him.","tgt":"Vãi, suýt nữa thì tao hạ được nó rồi."}
+{"src_lang":"en","dom":"wuxia","reg":"ta-nguoi","src":"Who dares to enter this sacred mountain?","tgt":"Kẻ nào dám tự ý xông vào thánh sơn này?"}
+{"src_lang":"en","dom":"vlog","reg":"minh-ban","src":"Do not forget to like and subscribe.","tgt":"Mọi người đừng quên bấm thích và đăng ký kênh nhé."}
+{"src_lang":"en","dom":"tech","reg":"minh-ban","src":"This tiny model runs in ten milliseconds on CPU.","tgt":"Model siêu nhẹ này chạy chỉ mất mười mili giây trên CPU thôi."}
+{"src_lang":"en","dom":"movie","reg":"to-cau","src":"Are you free after school today?","tgt":"Hôm nay tan học cậu có rảnh không?"}
+{"src_lang":"ja","dom":"vlog","reg":"minh-ban","src":"皆さんこんにちは、今日の動画へようこそ！","tgt":"Chào cả nhà, mừng mọi người đến với video hôm nay nha!"}
+{"src_lang":"ja","dom":"anime","reg":"tao-may","src":"おい、何やってんだよ！","tgt":"Này, mày đang làm cái quái gì thế hả!"}
+{"src_lang":"ja","dom":"anime","reg":"anh-em","spk":"A","src":"大丈夫か？無理するなよ。","tgt":"Em có sao không? Đừng cố quá sức đấy."}
+{"src_lang":"ja","dom":"anime","reg":"em-anh","spk":"B","prev":["大丈夫か？無理するなよ。"],"src":"ありがとう、先輩。もう平気です。","tgt":"Em cảm ơn anh nhiều. Em ổn rồi ạ."}
+{"src_lang":"ja","dom":"tech","reg":"toi-ban","src":"この設定を変更してから再起動してください。","tgt":"Anh chị vui lòng đổi cấu hình này rồi khởi động lại ạ."}
+{"src_lang":"ja","dom":"vlog","reg":"minh-ban","src":"これ、めっちゃ美味しいですよ！","tgt":"Cái này ngon đỉnh luôn mọi người ơi!"}
+{"src_lang":"ja","dom":"anime","reg":"to-cau","src":"明日一緒に帰らない？","tgt":"Ngày mai cậu về chung với tớ không?"}
+{"src_lang":"ja","dom":"wuxia","reg":"ta-nguoi","src":"貴様、何者だ！","tgt":"Ngươi là kẻ nào!"}
+{"src_lang":"ja","dom":"game","reg":"tao-may","src":"やばい、敵が来たぞ！","tgt":"Toang rồi, địch kéo tới kìa mày!"}
+{"src_lang":"ja","dom":"vlog","reg":"minh-ban","src":"コメント欄で教えてくださいね。","tgt":"Nhớ bình luận bên dưới cho mình biết nha."}
+{"src_lang":"zh","dom":"vlog","reg":"minh-ban","src":"大家好，欢迎回到今天的直播间！","tgt":"Chào cả nhà, mừng mọi người quay lại buổi phát trực tiếp hôm nay nha!"}
+{"src_lang":"zh","dom":"vlog","reg":"minh-ban","src":"這個影片介紹一個非常好用的軟體。","tgt":"Video này giới thiệu một phần mềm cực kỳ dễ dùng luôn nhé."}
+{"src_lang":"zh","dom":"tech","reg":"toi-ban","src":"我們可以把伺服器部署在免費的雲端主機上。","tgt":"Chúng tôi có thể triển khai máy chủ trên VPS miễn phí ạ."}
+{"src_lang":"zh","dom":"wuxia","reg":"ta-nguoi","src":"道友请留步，在下有一事相求。","tgt":"Đạo hữu xin dừng bước, tại hạ có một chuyện muốn thỉnh cầu."}
+{"src_lang":"zh","dom":"wuxia","reg":"ta-nguoi","src":"本座今日便要讨个公道！","tgt":"Bổn tọa hôm nay nhất định phải đòi lại công đạo!"}
+{"src_lang":"zh","dom":"game","reg":"tao-may","src":"兄弟快救我，我快没血了！","tgt":"Cứu tao lẹ lên mày ơi, tao sắp hết máu rồi!"}
+{"src_lang":"zh","dom":"movie","reg":"anh-em","spk":"A","src":"这么晚了，你怎么还没睡？","tgt":"Muộn thế này rồi sao em vẫn chưa ngủ?"}
+{"src_lang":"zh","dom":"movie","reg":"em-anh","spk":"B","prev":["这么晚了，你怎么还没睡？"],"src":"我在等你消息呢。","tgt":"Em đang đợi tin nhắn của anh nè."}
+{"src_lang":"zh","dom":"vlog","reg":"minh-ban","src":"喜歡這期影片的話記得按讚訂閱喔！","tgt":"Nếu thích video này mọi người nhớ bấm thích và đăng ký nha!"}
+{"src_lang":"zh","dom":"tech","reg":"minh-ban","src":"這個模型體積非常小，延遲很低。","tgt":"Model này dung lượng siêu nhỏ, độ trễ cực thấp luôn."}
