@@ -1,84 +1,84 @@
-# AGENTS.md — Hướng Dẫn Chung Cho AI Coding Agents (`trans2vn`)
+# AGENTS.md — Shared Guide for AI Coding Agents (`trans2vn`)
 
-Tài liệu này dành cho mọi nền tảng coding agent (Antigravity, Claude Code, Codex, Cursor, GitHub Copilot, Windsurf, OpenCode...). **Đọc kỹ trước khi tạo hoặc sửa bất kỳ file code nào.**
-
----
-
-## 1. Bối Cảnh Dự Án
-
-- **Mục tiêu:** Dịch phụ đề video live (**EN / JA / ZH giản-phồn thể → VI**) với tham số siêu nhẹ, độ trễ thấp, deploy được trên VPS Free, tự train được trên PC thường (không cần VGA mạnh), và hiển thị phụ đề đè toàn hệ thống (Chrome/Safari Extension + iOS/Desktop).
-- **Tài liệu nguồn sự thật (Source of Truth):** Đọc trong thư mục `plans/`:
-  - `plans/README.md` — Tóm tắt tổng thể
-  - `plans/tech-stack.md` — Công nghệ, framework & kỹ thuật chi tiết
-  - `plans/01-architecture.md` — Kiến trúc 2 chế độ, tách làn server, cấu trúc repo
-  - `plans/02-model-and-training.md` — Thiết kế model DESD/OPUS-MT & training PC yếu
-  - `plans/03-free-vps-and-protocol.md` — Hạ tầng VPS Free & giao thức WebSocket
-  - `plans/04-clients-browser-and-system-wide.md` — Extension & iOS/Desktop system-wide
-  - `plans/05-risks-and-roadmap.md` — Cạm bẫy kỹ thuật & Roadmap theo Phase
+This document applies to all coding agent platforms (Antigravity, Claude Code, Codex, Cursor, GitHub Copilot, Windsurf, OpenCode, etc.). **Read carefully before creating or editing any code file.**
 
 ---
 
-## 2. Nguyên Tắc Cứng — KHÔNG Được Phá Vỡ (Hard Invariants)
+## 1. Project Context
 
-1. **Zero PyTorch ở Runtime Production:**
-   - Thư mục `src/trans2vn/serve/` và `src/trans2vn/inference/` **tuyệt đối không import `torch`, `transformers`, hay `fastapi`**.
-   - Serving chỉ dùng stack nhẹ: `uvloop`, `websockets`, `ctranslate2` (hoặc `onnxruntime`), `sentencepiece`, `opencc`, `sherpa-onnx`.
-2. **Sạch Bản Quyền (Apache-2.0 / MIT):**
-   - Không tích hợp model bị hạn chế phi thương mại (như `NLLB-200`, `SeamlessM4T` — CC-BY-NC) vào pipeline mặc định hoặc làm Teacher distill.
-   - Dùng các nguồn mở thương mại sạch: `Helsinki-NLP/opus-mt-{en,ja,zh}-vi`, `MADLAD-400-3B`, `Qwen2.5-1.5B`, `sherpa-onnx`.
-3. **Chuẩn Hóa Text & Ngữ Cảnh Dài Đồng Nhất Giữa Train & Inference:**
-   - Mọi văn bản tiếng Trung phải đi qua **OpenCC (`t2s`/`tw2sp`)**; mọi văn bản tiếng Việt phải chuẩn hóa **Unicode NFC**.
-   - Dùng chung 1 module chuẩn hóa ở `src/trans2vn/data/` — không viết lại logic tách rời ở nhiều nơi.
-   - Không dịch từng mảnh phụ đề cụt lủn rời rạc: luôn hỗ trợ **Clause Merging**, **Sliding-Window Context (3–5 câu)** và **Session Memory** (khóa `dom`, `reg` xưng hô, `gl` thuật ngữ theo `sid`) để câu tiếng Việt tự nhiên, nhất quán, không bị ngang như dịch máy từng câu.
-4. **Giao Thức WebSocket Siêu Gọn:**
-   - **Tắt `permessage-deflate`** trên WebSocket server.
-   - **Heartbeat mỗi 25 giây** (`{"t":"p"}` ↔ `{"t":"q"}`) để tránh Cloudflare 100s timeout & Chrome MV3 30s SW sleep.
-   - Batch `translate_track` (`"t":"b"`) **chỉ gửi `[cueId, text]`** — không gửi `[startMs, endMs]` lên server (Client giữ cục bộ).
-   - Audio gửi qua Internet **bắt buộc qua Client VAD + Opus 16–24 kbps** (chỉ gửi PCM16 thô khi nối `ws://127.0.0.1`).
-   - Tách riêng **Fast Lane (NMT)** và **Heavy Lane (ASR)**; không để ASR làm treo dịch phụ đề.
-5. **An Toàn & Tương Thích Trình Duyệt (Chrome MV3 + Safari):**
-   - **Cấm `innerHTML`** trong toàn bộ `extension/` — chỉ dùng `textContent` / DOM API an toàn (chống XSS & vượt qua Trusted Types của YouTube).
-   - `fetch`/`XHR` hook phải chạy ở **`MAIN` world** và luôn dùng **`response.clone().text()`** non-blocking. **Không bao giờ** gửi URL phụ đề chứa PoToken/cookie lên VPS.
-   - Track gốc phải đặt `mode = 'hidden'` (không `'disabled'`).
-   - Hỗ trợ **Dual Renderer**: Shadow DOM tự `re-parent` theo `fullscreenchange` + `video.addTextTrack` / `VTTCue` cho bare `<video>` fullscreen, PiP & Safari iOS.
-6. **Training Chống OOM & Chống Mất Tiến Độ:**
-   - Dùng **Dynamic Token-Budget Batching** (không fix `batch_size` theo số câu).
-   - Lưu checkpoint nguyên tử (`.tmp → fsync → os.replace`) kèm đủ state để auto-resume.
-   - Tự phát hiện phần cứng `CUDA → MPS → CPU` (không hardcode `.cuda()` hay ép `bitsandbytes` trên macOS/CPU).
-7. **An Toàn iOS ReplayKit:**
-   - `RPBroadcastSampleHandler` phải drop 100% `.video` frame, không load model ML, không cấp phát động lớn, giữ RAM **`< 35 MB`** (xa trần Jetsam 50 MB).
+- **Goal:** Translate live video subtitles (**EN / JA / ZH Simplified & Traditional → VI**) with ultra-light parameters, low latency, Free VPS deployability, local PC training (without requiring a high-end GPU), and system-wide subtitle overlay (Chrome/Safari Extension + iOS/Desktop).
+- **Source of Truth:** Read the `plans/` directory:
+  - `plans/README.md` — High-level overview
+  - `plans/tech-stack.md` — Technologies, frameworks, and detailed techniques
+  - `plans/01-architecture.md` — Dual-mode architecture, server lane isolation, repo layout
+  - `plans/02-model-and-training.md` — DESD/OPUS-MT model design & low-VRAM PC training
+  - `plans/03-free-vps-and-protocol.md` — Free VPS infrastructure & WebSocket protocol
+  - `plans/04-clients-browser-and-system-wide.md` — Browser extension & iOS/Desktop system-wide clients
+  - `plans/05-risks-and-roadmap.md` — Technical pitfalls & phased roadmap
 
 ---
 
-## 3. Cấu Trúc Thư Mục & Quy Ước Code
+## 2. Hard Invariants — MUST NEVER Be Violated
+
+1. **Zero PyTorch in Production Runtime:**
+   - `src/trans2vn/serve/` and `src/trans2vn/inference/` **must never import `torch`, `transformers`, or `fastapi`**.
+   - Serving must use only the lightweight stack: `uvloop`, `websockets`, `ctranslate2` (or `onnxruntime`), `sentencepiece`, `opencc`, `sherpa-onnx`.
+2. **Commercial-Clean Licensing (Apache-2.0 / MIT):**
+   - Never integrate non-commercial restricted models (such as `NLLB-200`, `SeamlessM4T` — CC-BY-NC) into the default pipeline or as distillation teachers.
+   - Use commercial-clean open models only: `Helsinki-NLP/opus-mt-{en,ja,zh}-vi`, `MADLAD-400-3B`, `Qwen2.5-1.5B` / `Qwen2.5-7B-Instruct`, `sherpa-onnx`.
+3. **Unified Text Normalization & Long Context Between Training & Inference:**
+   - All Chinese text must pass through **OpenCC (`t2s`/`tw2sp`)**; all Vietnamese text must be normalized to **Unicode NFC**.
+   - Share a single normalization module in `src/trans2vn/data/` — never duplicate normalization logic across modules.
+   - Never translate fragmented subtitle chunks in isolation: always support **Clause Merging**, **Sliding-Window Context (3–5 sentences)**, and **Session Memory** (locking `dom`, pronoun `reg`, and `gl` glossary terms per `sid`) so Vietnamese output reads naturally and consistently rather than like stiff sentence-by-sentence machine translation.
+4. **Ultra-Light WebSocket Protocol:**
+   - **Disable `permessage-deflate`** on the WebSocket server.
+   - **25-second heartbeat** (`{"t":"p"}` ↔ `{"t":"q"}`) to avoid Cloudflare 100s idle timeout and Chrome MV3 30s Service Worker sleep.
+   - Batch `translate_track` (`"t":"b"`) **only sends `[cueId, text]`** — never send `[startMs, endMs]` to the server (the client retains timestamps locally).
+   - Audio sent over the Internet **must pass through Client VAD + Opus 16–24 kbps** (send raw PCM16 only when connected to `ws://127.0.0.1`).
+   - Strictly separate **Fast Lane (NMT)** and **Heavy Lane (ASR)**; never allow ASR to stall subtitle translation.
+5. **Browser Safety & Compatibility (Chrome MV3 + Safari):**
+   - **Forbid `innerHTML`** across the entire `extension/` directory — use only `textContent` / safe DOM APIs (prevents XSS and satisfies YouTube Trusted Types).
+   - `fetch`/`XHR` hooks must run in the **`MAIN` world** and always use non-blocking **`response.clone().text()`**. **Never** send subtitle URLs containing PoTokens/cookies to the VPS.
+   - Original tracks must be set to `mode = 'hidden'` (not `'disabled'`).
+   - Support **Dual Renderer**: Shadow DOM that automatically `re-parent`s on `fullscreenchange` + `video.addTextTrack` / `VTTCue` for bare `<video>` fullscreen, PiP, and Safari iOS.
+6. **OOM-Safe & Crash-Safe Training:**
+   - Use **Dynamic Token-Budget Batching** (never fix `batch_size` by sentence count).
+   - Write checkpoints atomically (`.tmp → fsync → os.replace`) with full state for auto-resume.
+   - Auto-detect hardware `CUDA → MPS → CPU` (never hardcode `.cuda()` or force `bitsandbytes` on macOS/CPU).
+7. **iOS ReplayKit Safety:**
+   - `RPBroadcastSampleHandler` must drop 100% of `.video` frames, load no ML models, avoid large dynamic allocations, and stay **`< 35 MB`** RAM (well below the 50 MB Jetsam ceiling).
+
+---
+
+## 3. Directory Structure & Code Conventions
 
 - **Python (`src/trans2vn/`, `tests/`):**
-  - Python >= 3.10, type hints đầy đủ, hàm ngắn gọn, tách biệt rõ tầng `data`, `model`, `train`, `export`, `inference`, `serve`, `benchmark`.
-  - Mọi cấu hình model/training/serving đặt trong `configs/*.yaml` hoặc biến môi trường (`TRANS2VN_*`), không hardcode secret/token/IP.
+  - Python >= 3.10, complete type hints, concise functions, clear separation across `data`, `model`, `train`, `export`, `inference`, `serve`, and `benchmark`.
+  - Place all model/training/serving settings in `configs/*.yaml` or environment variables (`TRANS2VN_*`); never hardcode secrets, tokens, or IPs.
 - **Extension (`extension/`):**
-  - Vanilla JS/CSS chuẩn ES modules, không thêm bundler hay framework nặng nếu không thực sự cần thiết.
-  - Mọi file JS phải vượt qua `node --check`.
+  - Vanilla JS/CSS using clean ES modules; avoid bundlers or heavy frameworks unless strictly required.
+  - Every JS file must pass `node --check`.
 - **Contracts (`contracts/`):**
-  - Khi thay đổi cấu trúc gói tin WebSocket hoặc Canonical Caption IR, **bắt buộc cập nhật JSON Schema trong `contracts/` trước** rồi mới sửa Python/JS/Swift.
+  - Whenever changing WebSocket frame schemas or Canonical Caption IR, **update the JSON Schema in `contracts/` first** before modifying Python/JS/Swift code.
 - **Swift / Native (`clients/ios/`, `clients/desktop/`):**
-  - Bám sát contract WebSocket & giới hạn RAM/DRM đã ghi trong `plans/04-clients-browser-and-system-wide.md`.
+  - Follow the WebSocket contract and RAM/DRM constraints documented in `plans/04-clients-browser-and-system-wide.md`.
 
 ---
 
-## 4. Quy Trình Làm Việc, Handoff (`.handoff/`) & Đa Agent Song Song
+## 4. Workflow, Handoff (`.handoff/`) & Parallel Multi-Agent Rules
 
-1. **Đọc trạng thái trước khi làm (ưu tiên mở session mới thay vì `/compact`):** Khi bắt đầu bất kỳ phiên mới hoặc subagent nào, **bắt buộc đọc** `AGENTS.md` và toàn bộ thư mục `.handoff/` (`STATE.md`, `TASKS.md`, `DECISIONS.md`, `LOG.md`).
-2. **Chạy song song không xung đột (Multi-Agent Isolation):**
-   - Mỗi agent chỉ tạo/sửa file nằm trong `Owned Paths` của task mình phụ trách trong `.handoff/TASKS.md`.
-   - Không sửa file dùng chung (`contracts/`, `pyproject.toml`, `.handoff/*`) song song từ nhiều worker — chỉ Coordinator gom kết quả và cập nhật.
-3. **Làm theo đúng thứ tự Phase** trong `plans/05-risks-and-roadmap.md` (Phase 0 → Phase 6). Không nhảy cóc khi Exit Criteria của Phase trước chưa đạt.
-4. **Viết test song song với code:**
-   - Python: chạy `PYTHONPATH=src python3 -m unittest discover -s tests -v` (và `pytest tests/ -v` nếu đã cài `pytest`).
-   - Extension JS: chạy `node --check extension/src/**/*.js`.
-   - Khi thay đổi model/export: chạy benchmark độ trễ (`src/trans2vn/benchmark/`) và kiểm tra `ΔchrF++ <= 0.5`.
-5. **Lưu tiến độ, Bảo vệ Ngưỡng `<10%` Limit & Commit Tách Biệt (Atomic Commits):**
-   - Sau **mỗi task hoặc milestone nhỏ** pass test: cập nhật ngay `.handoff/STATE.md`, `.handoff/TASKS.md`, `.handoff/LOG.md`.
-   - **Quy tắc `< 10%` limit:** Trước khi ngữ cảnh/token sắp chạm ngưỡng còn `< 10%`, **bắt buộc dừng nhận việc mới**, ghi đầy đủ trạng thái công việc đang làm dở (file nào đã xong, file nào đang dở, bước kế tiếp) vào `.handoff/STATE.md`, rồi dùng skill `.agents/skills/atomic-commit/SKILL.md` để **commit tách biệt theo từng nhóm nội dung** và **push lên GitHub**.
-   - Khi context lớn, **mở session mới** đọc `.handoff/` thay vì dùng `/compact` để giữ chính xác 100% ngữ cảnh kỹ thuật.
-6. **Không để lộ bí mật:** Không commit API token, private key, tunnel credentials (`*.json` của `cloudflared`), hoặc file checkpoint nặng (`*.pt`, `*.onnx`, `*.bin`) vào Git.
-7. **Cập nhật tài liệu khi lệch thiết kế:** Nếu gặp giới hạn thực tế buộc phải điều chỉnh kiến trúc, cập nhật lại file tương ứng trong `plans/`, `.handoff/DECISIONS.md` và `AGENTS.md` trong cùng lần thay đổi.
+1. **Read state before starting (prefer fresh sessions over `/compact`):** At the start of any new session or subagent, **always read** `AGENTS.md` and the entire `.handoff/` directory (`STATE.md`, `TASKS.md`, `DECISIONS.md`, `LOG.md`).
+2. **Conflict-Free Parallel Execution (Multi-Agent Isolation):**
+   - Each agent only creates/edits files within the `Owned Paths` of its assigned task in `.handoff/TASKS.md`.
+   - Never edit shared files (`contracts/`, `pyproject.toml`, `.handoff/*`) concurrently from multiple workers — only the Coordinator integrates and updates them.
+3. **Follow Phase Order Strictly** in `plans/05-risks-and-roadmap.md` (Phase 0 → Phase 6). Do not skip ahead before Exit Criteria of the previous phase pass.
+4. **Write Tests Alongside Code:**
+   - Python: run `PYTHONPATH=src python3 -m unittest discover -s tests -v` (and `pytest tests/ -v` if `pytest` is installed).
+   - Extension JS: run `node --check extension/src/**/*.js`.
+   - When modifying models/exports: run the latency benchmark (`src/trans2vn/benchmark/`) and verify `ΔchrF++ <= 0.5`.
+5. **Save Progress, Guard `<10%` Context Limit & Use Atomic Commits:**
+   - After **every completed task or small milestone** that passes tests: update `.handoff/STATE.md`, `.handoff/TASKS.md`, and `.handoff/LOG.md`.
+   - **`< 10%` limit rule:** Before remaining context/token budget drops below `< 10%`, **stop accepting new work**, record full in-progress state (finished files, partial files, exact next steps) in `.handoff/STATE.md`, then follow `.agents/skills/atomic-commit/SKILL.md` to create **topic-separated atomic commits** and **push to GitHub**.
+   - When context grows large, **open a fresh session** and read `.handoff/` instead of using `/compact` to preserve 100% technical accuracy.
+6. **Never Leak Secrets:** Never commit API tokens, private keys, `cloudflared` tunnel credentials (`*.json`), or heavy checkpoint binaries (`*.pt`, `*.onnx`, `*.bin`) into Git.
+7. **Keep Docs Aligned With Design Changes:** If real-world constraints require adjusting the architecture, update the corresponding files in `plans/`, `.handoff/DECISIONS.md`, and `AGENTS.md` in the same change.
