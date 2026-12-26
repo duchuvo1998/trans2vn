@@ -68,8 +68,8 @@ _REGISTER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-_RE_ANH = re.compile(r"\banh\b", re.IGNORECASE)
-_RE_EM = re.compile(r"\bem\b", re.IGNORECASE)
+_RE_SENIOR_PRONOUN = re.compile(r"\banh\b", re.IGNORECASE)
+_RE_JUNIOR_PRONOUN = re.compile(r"\bem\b", re.IGNORECASE)
 
 
 def detect_vietnamese_register(vi_text: str) -> str | None:
@@ -79,11 +79,11 @@ def detect_vietnamese_register(vi_text: str) -> str | None:
     for reg, pattern in _REGISTER_PATTERNS:
         if pattern.search(vi_text):
             return reg
-    # Fallback heuristic for anh/em pair order
-    m_anh = _RE_ANH.search(vi_text)
-    m_em = _RE_EM.search(vi_text)
-    if m_anh and m_em:
-        return "anh-em" if m_anh.start() < m_em.start() else "em-anh"
+    # Fallback heuristic for senior/junior pronoun pair order ("anh" vs "em")
+    senior_match = _RE_SENIOR_PRONOUN.search(vi_text)
+    junior_match = _RE_JUNIOR_PRONOUN.search(vi_text)
+    if senior_match and junior_match:
+        return "anh-em" if senior_match.start() < junior_match.start() else "em-anh"
     return None
 
 
