@@ -21,7 +21,7 @@
 
 | Kiểm tra | Lệnh chạy | Kết quả |
 | :--- | :--- | :--- |
-| Full Python Test Suite (`T0`–`T5`) | `PYTHONPATH=src python3 -m unittest discover -s tests -v` | **55/55 PASS (2.94s)** |
+| Full Python Test Suite (`T0`–`T5`) | `PYTHONPATH=src python3 -m unittest discover -s tests -v` | **56/56 PASS (2.81s)** |
 | Hard Invariants & Secret Safety | `bash .agents/skills/atomic-commit/scripts/check_commit_safety.sh` | **PASS** |
 | JS Syntax Check (Extension + CF Worker) | `node --check deploy/cf-worker/worker.js extension/src/**/*.js` | **11/11 PASS** |
 | Desktop Sidecar Launcher Check | `python3 clients/desktop/sidecar_launcher.py --check` | **PASS (Zero-PyTorch, loopback-only)** |
