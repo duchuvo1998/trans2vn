@@ -85,7 +85,7 @@ public final class SampleHandler: RPBroadcastSampleHandler {
                 code: -1001,
                 userInfo: [
                     NSLocalizedDescriptionKey:
-                        "Không thể khởi tạo App Group mmap buffer (\(Trans2VNIPCConstants.appGroupIdentifier))."
+                        "Failed to initialize App Group mmap buffer (\(Trans2VNIPCConstants.appGroupIdentifier))."
                 ]
             )
             finishBroadcastWithError(nsError)

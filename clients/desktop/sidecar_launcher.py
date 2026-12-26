@@ -207,8 +207,8 @@ def launch_sidecar(args: argparse.Namespace) -> int:
     server_info = _load_ws_server_module()
     if server_info is None:
         logger.error(
-            "Không tìm thấy module serving `trans2vn.serve.ws_server`. "
-            "Hãy đảm bảo Phase 1 (`src/trans2vn/serve/`) đã sẵn sàng và cài `pip install -e '.[serve]'`."
+            "Serving module `trans2vn.serve.ws_server` not found. "
+            "Ensure Phase 1 (`src/trans2vn/serve/`) is available and install `pip install -e '.[serve]'`."
         )
         return 1
 

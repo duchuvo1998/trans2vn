@@ -153,7 +153,7 @@ public final class SubtitleOverlayWindow: NSWindow {
             stack.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -20),
         ])
 
-        updateCaption(translated: "Trans2VN macOS Overlay đang chạy...", source: "", isFinal: true)
+        updateCaption(translated: "Trans2VN macOS Overlay running...", source: "", isFinal: true)
     }
 
     public func updateCaption(translated: String, source: String = "", isFinal: Bool) {
@@ -230,7 +230,7 @@ public final class DesktopSidecarClient {
             guard let self = self else { return }
             let scheme = self.endpointURL.scheme?.lowercased() ?? ""
             guard scheme == "wss" || self.isLocalLoopback else {
-                self.onStatus?("Từ chối ws:// không bảo mật ngoài 127.0.0.1")
+                self.onStatus?("Rejected insecure ws:// outside 127.0.0.1")
                 return
             }
 
@@ -318,7 +318,7 @@ public final class DesktopSidecarClient {
         } else {
             // Remote Internet endpoints MUST receive Opus (0x01) — never raw PCM16.
             // Integrate AudioConverter kAudioFormatOpus here (same as iOS SystemOpusEncoder).
-            onStatus?("Chế độ remote wss:// yêu cầu bộ nén Opus (khuyên dùng Local Sidecar 127.0.0.1)")
+            onStatus?("Remote wss:// mode requires Opus encoding (Local Sidecar 127.0.0.1 recommended)")
         }
     }
 
@@ -352,7 +352,7 @@ public final class DesktopSidecarClient {
                 switch result {
                 case .failure(let err):
                     self.isAuthenticated = false
-                    self.onStatus?("Mất kết nối WS: \(err.localizedDescription)")
+                    self.onStatus?("WebSocket disconnected: \(err.localizedDescription)")
                 case .success(let msg):
                     if case .string(let text) = msg {
                         self.handleJSON(text)
@@ -373,7 +373,7 @@ public final class DesktopSidecarClient {
             isAuthenticated = true
             sendJSON(["t": "ctx", "sid": "macos_desktop", "dom": "general", "reg": "auto"])
             startHeartbeat()
-            onStatus?("Đã kết nối Local Sidecar (Sẵn sàng)")
+            onStatus?("Connected to Local Sidecar (Ready)")
 
         case "cap":
             let translated = json["o"] as? String ?? ""
@@ -412,7 +412,7 @@ public final class SystemAudioCaptureController: NSObject, SCStreamOutput, SCStr
             throw NSError(
                 domain: "com.trans2vn.macos",
                 code: -1,
-                userInfo: [NSLocalizedDescriptionKey: "Không tìm thấy màn hình để gắn ScreenCaptureKit."]
+                userInfo: [NSLocalizedDescriptionKey: "No display found to attach ScreenCaptureKit."]
             )
         }
 
@@ -535,7 +535,7 @@ public final class Trans2VNMacAppDelegate: NSObject, NSApplicationDelegate {
         self.overlayWindow = overlay
 
         guard let wsURL = URL(string: wsURLString) else {
-            overlay.updateCaption(translated: "URL WebSocket không hợp lệ", isFinal: true)
+            overlay.updateCaption(translated: "Invalid WebSocket URL", isFinal: true)
             return
         }
 
@@ -555,7 +555,7 @@ public final class Trans2VNMacAppDelegate: NSObject, NSApplicationDelegate {
         }
         capture.onError = { [weak overlay] error in
             overlay?.updateCaption(
-                translated: "Lỗi ScreenCaptureKit: \(error.localizedDescription)",
+                translated: "ScreenCaptureKit error: \(error.localizedDescription)",
                 isFinal: true
             )
         }
@@ -566,7 +566,7 @@ public final class Trans2VNMacAppDelegate: NSObject, NSApplicationDelegate {
                 try await capture.startCapture(targetBundleID: env["TRANS2VN_TARGET_BUNDLE_ID"])
             } catch {
                 overlay.updateCaption(
-                    translated: "Cần cấp quyền Screen & System Audio Recording trong System Settings",
+                    translated: "Grant Screen & System Audio Recording permission in System Settings",
                     isFinal: true
                 )
             }

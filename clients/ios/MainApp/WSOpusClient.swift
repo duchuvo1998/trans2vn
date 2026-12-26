@@ -402,7 +402,7 @@ public final class WSOpusClient {
         guard isRunning else { return }
         guard currentEndpointIndex < activeEndpoints.count else {
             // Exhausted all endpoints; retry discovery after short backoff.
-            notifyState(.failingOver(reason: "Hết endpoint dự phòng, đang thử lại..."))
+            notifyState(.failingOver(reason: "All fallback endpoints exhausted, retrying..."))
             queue.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 guard let self = self, self.isRunning else { return }
                 self.cachedRegistry = nil
@@ -415,7 +415,7 @@ public final class WSOpusClient {
 
         let endpoint = activeEndpoints[currentEndpointIndex]
         guard let url = URL(string: endpoint.url) else {
-            failoverToNextEndpoint(reason: "URL không hợp lệ: \(endpoint.id)")
+            failoverToNextEndpoint(reason: "Invalid URL: \(endpoint.id)")
             return
         }
 
@@ -492,7 +492,7 @@ public final class WSOpusClient {
         wsTask.send(.string(text)) { [weak self] error in
             if let error = error {
                 self?.queue.async {
-                    self?.failoverToNextEndpoint(reason: "Lỗi gửi frame: \(error.localizedDescription)")
+                    self?.failoverToNextEndpoint(reason: "Frame send error: \(error.localizedDescription)")
                 }
             }
         }
@@ -514,7 +514,7 @@ public final class WSOpusClient {
             guard let self = self, self.isRunning, self.isAuthenticated else { return }
             if let pending = self.awaitingPongSince,
                Date().timeIntervalSince(pending) > 10.0 {
-                self.failoverToNextEndpoint(reason: "Mất phản hồi Heartbeat pong")
+                self.failoverToNextEndpoint(reason: "Missed heartbeat pong response")
                 return
             }
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
@@ -602,7 +602,7 @@ public final class WSOpusClient {
                 self.delegate?.wsClient(self, didReceiveServerError: code, message: msg)
             }
             if code == "ERR_ASR_CAPACITY" || code == "ERR_INTERNAL" {
-                failoverToNextEndpoint(reason: "Server báo \(code)")
+                failoverToNextEndpoint(reason: "Server reported \(code)")
             }
 
         default:

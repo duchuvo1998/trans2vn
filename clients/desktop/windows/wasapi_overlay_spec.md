@@ -1,69 +1,69 @@
-# Đặc Tả Kỹ Thuật Windows System-Wide Client (WASAPI Process Loopback + Layered DPI Overlay)
+# Windows System-Wide Client Technical Specification (WASAPI Process Loopback + Layered DPI Overlay)
 
-Tài liệu đặc tả kiến trúc client Windows 10 (Build 20348+) & Windows 11 cho `trans2vn`, đi kèm mã nguồn blueprint tại [`wasapi_capture_blueprint.cpp`](wasapi_capture_blueprint.cpp).
+Architecture specification for the Windows 10 (Build 20348+) & Windows 11 `trans2vn` desktop client, paired with the C++17 blueprint at [`wasapi_capture_blueprint.cpp`](wasapi_capture_blueprint.cpp).
 
 ---
 
-## 1. Bắt Âm Thanh Đúng Tiến Trình Video (`WASAPI Process Loopback`)
+## 1. Per-Process Video Audio Capture (`WASAPI Process Loopback`)
 
-### Tại sao dùng Process Loopback thay vì Device Loopback?
-- **Lọc sạch nguồn âm thanh:** `ActivateAudioInterfaceAsync` với `VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK` và `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK` cho phép bắt đúng âm thanh của **1 tiến trình phát video cụ thể** (ví dụ `chrome.exe`, `vlc.exe`, `mpv.exe`, `PotPlayerMini64.exe` bằng `PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`), không bị dính tiếng thông báo Windows, Discord hay âm thanh phản hồi.
-- **Tự động chuyển đổi định dạng:** Bật cờ `AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY` yêu cầu trực tiếp **16,000 Hz, Mono, 16-bit Signed PCM (`WAVE_FORMAT_PCM`)**.
+### Why Process Loopback Instead of Device Loopback?
+- **Clean audio isolation:** `ActivateAudioInterfaceAsync` with `VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK` and `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK` captures audio strictly from **one target video process tree** (e.g. `chrome.exe`, `vlc.exe`, `mpv.exe`, `PotPlayerMini64.exe` via `PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`), excluding Windows notification sounds, Discord chatter, or feedback.
+- **Automatic format conversion:** Enabling `AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY` requests **16,000 Hz, Mono, 16-bit Signed PCM (`WAVE_FORMAT_PCM`)** directly.
 
-### Quy Trình Khởi Tạo
-1. Gọi `CoInitializeEx(nullptr, COINIT_MULTITHREADED)` trên worker thread (có thể đăng ký MMCSS `"Pro Audio"` qua `AvSetMmThreadCharacteristicsW`).
-2. Cấu hình `AUDIOCLIENT_ACTIVATION_PARAMS`:
+### Initialization Flow
+1. Call `CoInitializeEx(nullptr, COINIT_MULTITHREADED)` on the capture worker thread (optionally register MMCSS `"Pro Audio"` via `AvSetMmThreadCharacteristicsW`).
+2. Configure `AUDIOCLIENT_ACTIVATION_PARAMS`:
    - `ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`
    - `ProcessLoopbackParams.TargetProcessId = targetPid`
    - `ProcessLoopbackParams.ProcessLoopbackMode = PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`
-3. Gọi `ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, __uuidof(IAudioClient), &activateParams, completionHandler, &asyncOp)` và chờ sự kiện hoàn tất.
-4. Gọi `IAudioClient::Initialize(AUDCLNT_SHAREMODE_SHARED, flags, hnsBufferDuration, 0, &wfx16kMono, nullptr)` → lấy `IAudioCaptureClient` → `Start()`.
+3. Call `ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, __uuidof(IAudioClient), &activateParams, completionHandler, &asyncOp)` and wait for completion.
+4. Call `IAudioClient::Initialize(AUDCLNT_SHAREMODE_SHARED, flags, hnsBufferDuration, 0, &wfx16kMono, nullptr)` → acquire `IAudioCaptureClient` → `Start()`.
 
 ---
 
-## 2. QPC Monotonic Silence Clock (Chống Treo ASR Khi Video Im Lặng)
+## 2. QPC Monotonic Silence Clock (Preventing ASR Stalls on Silence)
 
-### Cạm bẫy kinh điển của WASAPI Loopback
-Khi ứng dụng phát video tạm dừng hoặc rơi vào đoạn im lặng, WASAPI Loopback **ngừng đẩy gói dữ liệu** (`GetNextPacketSize() == 0` liên tục) và không kích hoạt event handle. Nếu client chỉ chờ dữ liệu mới từ WASAPI:
-- Bộ đệm VAD sẽ không bao giờ biết câu nói đã kết thúc → không gửi gói **End-of-Utterance Flush (`msg_type = 0x02`)** → câu phụ đề cuối cùng bị treo trên server ASR!
+### Classic WASAPI Loopback Pitfall
+When the target video pauses or hits digital silence, WASAPI Loopback **stops emitting packets** (`GetNextPacketSize() == 0` indefinitely) and stops signaling the event handle. If the client only blocks on WASAPI packets:
+- Client VAD never detects end-of-speech → never emits **End-of-Utterance Flush (`msg_type = 0x02`)** → the final subtitle stalls on the ASR server!
 
-### Giải Pháp Đã Khóa: Đồng Hồ Đơn Điệu `QueryPerformanceCounter` (QPC)
-- Dùng `QueryPerformanceFrequency(&qpcFreq)` và `QueryPerformanceCounter(&now)` chạy vòng lặp nhịp cố định **`20 ms` (320 mẫu @ 16 kHz)** — không dùng `GetTickCount` hay đồng hồ tường dễ bị nhảy giờ NTP.
-- Ở mỗi tick `20 ms`:
-  1. Đọc tất cả gói sẵn có từ `IAudioCaptureClient::GetBuffer()` (nếu cờ `AUDCLNT_BUFFERFLAGS_SILENT` bật, coi như buffer toàn số `0`).
-  2. Nếu không có gói mới trong tick `20 ms` hiện tại, cấp 320 mẫu im lặng ảo cho bộ đếm **Energy VAD Hangover**.
-  3. Khi chuỗi im lặng vượt ngưỡng hangover (`400 ms` = 20 tick) sau một đoạn thoại đang hoạt động → phát ngay gói **6-byte Flush (`msg_type = 0x02`, payload rỗng)** lên WebSocket để server chốt ngay câu `final`.
-
----
-
-## 3. Tự Động Gắn Lại Khi Đổi Tai Nghe (`IMMNotificationClient::OnDefaultDeviceChanged`)
-
-- Đăng ký COM listener `IMMNotificationClient` với `IMMDeviceEnumerator::RegisterEndpointNotificationCallback`.
-- Trong callback `OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR pwstrDefaultDeviceId)`:
-  - Kiểm tra `flow == eRender && (role == eConsole || role == eMultimedia)`.
-  - **TUYỆT ĐỐI KHÔNG** gọi `IAudioClient::Stop()` / khởi tạo lại COM ngay bên trong callback của Windows Audio Service (nguy cơ deadlock!).
-  - Chỉ đặt cờ nguyên tử `std::atomic<bool> rebindRequested{true}` để capture thread tự dừng `IAudioClient`, giải phóng tài nguyên và khởi tạo lại sạch sẽ với backoff ngắn (`150 ms`).
-- Ngoài ra, bắt mã lỗi `AUDCLNT_E_DEVICE_INVALIDATED` / `AUDCLNT_E_SERVICE_NOT_RUNNING` từ `GetBuffer()` để kích hoạt cùng luồng rebind.
+### Locked-In Solution: Monotonic `QueryPerformanceCounter` (QPC) Clock
+- Use `QueryPerformanceFrequency(&qpcFreq)` and `QueryPerformanceCounter(&now)` to drive a steady **`20 ms` tick (320 samples @ 16 kHz)** — never rely on `GetTickCount` or wall-clock time subject to NTP jumps.
+- On every `20 ms` tick:
+  1. Drain all ready packets from `IAudioCaptureClient::GetBuffer()` (if `AUDCLNT_BUFFERFLAGS_SILENT` is set, treat the buffer as zeros).
+  2. If no packet arrived during the `20 ms` tick, feed 320 synthetic zero samples into the **Energy VAD Hangover** tracker.
+  3. Once consecutive silence exceeds the hangover threshold (`400 ms` = 20 ticks) after active speech → immediately send a **6-byte Flush (`msg_type = 0x02`, empty payload)** over WebSocket so the server commits the `final` caption.
 
 ---
 
-## 4. Cửa Sổ Phụ Đề Click-Through & `Per-Monitor V2` DPI Awareness
+## 3. Automatic Rebind on Audio Device Swap (`IMMNotificationClient::OnDefaultDeviceChanged`)
 
-### Cờ Extended Window Styles Bắt Buộc
+- Register a COM `IMMNotificationClient` with `IMMDeviceEnumerator::RegisterEndpointNotificationCallback`.
+- Inside `OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR pwstrDefaultDeviceId)`:
+  - Check `flow == eRender && (role == eConsole || role == eMultimedia)`.
+  - **NEVER** call `IAudioClient::Stop()` or re-initialize COM inside the Windows Audio Service callback (deadlock hazard!).
+  - Only flip an atomic flag `std::atomic<bool> rebindRequested{true}` so the capture thread cleanly stops `IAudioClient`, releases handles, and re-initializes after a brief backoff (`150 ms`).
+- Also treat `AUDCLNT_E_DEVICE_INVALIDATED` and `AUDCLNT_E_SERVICE_NOT_RUNNING` from `GetBuffer()` as triggers for the same rebind path.
+
+---
+
+## 4. Click-Through Overlay Window & `Per-Monitor V2` DPI Awareness
+
+### Mandatory Extended Window Styles
 ```cpp
-DWORD exStyle = WS_EX_LAYERED      // Cho phép alpha trong suốt từng pixel (UpdateLayeredWindow)
-              | WS_EX_TRANSPARENT  // 100% click-through — chuột xuyên thẳng xuống video/game
-              | WS_EX_TOPMOST      // Luôn nổi trên cùng các cửa sổ desktop & Borderless Windowed
-              | WS_EX_NOACTIVATE   // Không bao giờ cướp focus bàn phím khi cập nhật chữ
-              | WS_EX_TOOLWINDOW;  // Ẩn khỏi Alt+Tab và Taskbar
+DWORD exStyle = WS_EX_LAYERED      // Per-pixel alpha transparency (UpdateLayeredWindow)
+              | WS_EX_TRANSPARENT  // 100% click-through — mouse events pass directly to video/game
+              | WS_EX_TOPMOST      // Always on top of desktop & Borderless Windowed apps
+              | WS_EX_NOACTIVATE   // Never steals keyboard focus on caption updates
+              | WS_EX_TOOLWINDOW;  // Hidden from Alt+Tab and Taskbar
 ```
 
-### `Per-Monitor V2` DPI Awareness (Đa Màn Hình 100% / 125% / 150% / 200%)
-1. Gọi ngay đầu `wWinMain` trước khi tạo bất kỳ cửa sổ nào:
+### `Per-Monitor V2` DPI Awareness (Mixed-Scale Monitors 100% / 125% / 150% / 200%)
+1. Call at the very start of `wWinMain` before creating any window:
    ```cpp
    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
    ```
-2. Đính kèm Application Manifest XML:
+2. Embed the Application Manifest XML:
    ```xml
    <application xmlns="urn:schemas-microsoft-com:asm.v3">
      <windowsSettings>
@@ -71,23 +71,23 @@ DWORD exStyle = WS_EX_LAYERED      // Cho phép alpha trong suốt từng pixel 
      </windowsSettings>
    </application>
    ```
-3. Xử lý thông điệp `WM_DPICHANGED`: cập nhật cỡ chữ (scale theo `HIWORD(wParam) / 96.0f`), cập nhật lại kích thước & tọa độ cửa sổ theo `RECT* suggested = (RECT*)lParam`, và vẽ lại bitmap alpha qua `UpdateLayeredWindow`.
+3. Handle `WM_DPICHANGED`: rescale font size (`HIWORD(wParam) / 96.0f`), reposition/resize the window using `RECT* suggested = (RECT*)lParam`, and redraw the alpha bitmap via `UpdateLayeredWindow`.
 
-### Lưu Ý Fullscreen Trên Game
-- **Hoạt động 100%:** Trình duyệt Fullscreen (Chrome/Edge/Firefox), VLC/MPV/PotPlayer, và game ở chế độ **Borderless Windowed (Cửa sổ không viền)**.
-- **Giới hạn DWM:** Game dùng **DirectX/Vulkan Exclusive Fullscreen** bỏ qua Windows Desktop Window Manager (DWM) nên cửa sổ layered thông thường không thể vẽ đè lên. Hướng dẫn người dùng chuyển game sang **Borderless Windowed**.
+### Fullscreen Gaming Notes
+- **Works 100%:** Fullscreen browsers (Chrome/Edge/Firefox), VLC/MPV/PotPlayer, and **Borderless Windowed** games.
+- **DWM limitation:** **DirectX/Vulkan Exclusive Fullscreen** bypasses the Windows Desktop Window Manager (DWM), so standard layered windows cannot composite above it. Instruct users to switch games to **Borderless Windowed**.
 
 ---
 
-## 5. Hợp Đồng Giao Thức WebSocket (`contracts/protocol.schema.json`)
+## 5. WebSocket Protocol Contract (`contracts/protocol.schema.json`)
 
 - **Local Sidecar (`ws://127.0.0.1:8765`):**
-  1. Gửi gói auth đầu tiên: `{"t":"auth","k":"<TOKEN>","v":1}`.
-  2. Nhận `{"t":"ok",...}` → gửi `{"t":"ctx","sid":"win_pid_<PID>","dom":"general","reg":"auto"}`.
-  3. Heartbeat mỗi **25 giây**: `{"t":"p","ts":<epoch_ms>}` ↔ `{"t":"q","ts":...}`.
-  4. Header nhị phân **6 bytes**:
-     - Byte `0`: `0x03` (`pcm16_local_only` cho `127.0.0.1`), `0x02` (`end_of_utterance_flush`), hoặc `0x01` (`opus_audio` khi nối remote `wss://`).
+  1. First frame auth: `{"t":"auth","k":"<TOKEN>","v":1}`.
+  2. Upon `{"t":"ok",...}` → send `{"t":"ctx","sid":"win_pid_<PID>","dom":"general","reg":"auto"}`.
+  3. Heartbeat every **25 seconds**: `{"t":"p","ts":<epoch_ms>}` ↔ `{"t":"q","ts":...}`.
+  4. **6-byte binary header**:
+     - Byte `0`: `0x03` (`pcm16_local_only` on `127.0.0.1`), `0x02` (`end_of_utterance_flush`), or `0x01` (`opus_audio` on remote `wss://`).
      - Byte `1`: `lang_flags` (`0=auto, 1=en, 2=ja, 3=zh`).
      - Bytes `2..5`: `uint32_le seq_id`.
-     - Bytes `6..N`: payload âm thanh.
-- **Tắt `permessage-deflate`** (WinHTTP WebSocket mặc định không bật nén permessage-deflate).
+     - Bytes `6..N`: audio payload.
+- **Disable `permessage-deflate`** (WinHTTP WebSocket disables permessage-deflate by default).

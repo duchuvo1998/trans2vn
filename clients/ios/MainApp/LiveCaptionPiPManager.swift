@@ -47,7 +47,7 @@ public final class LiveCaptionPiPManager: NSObject {
 
     // MARK: - State
 
-    private var primaryText: String = "Trans2VN sẵn sàng phụ đề trực tiếp..."
+    private var primaryText: String = "Trans2VN live captions ready..."
     private var secondaryText: String = ""
     private var currentStyle: BannerStyle = .status
     private var isActiveSession = false
@@ -129,8 +129,8 @@ public final class LiveCaptionPiPManager: NSObject {
     public func showFairPlayDRMWarning() {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.primaryText = "Nội dung bảo vệ bản quyền (FairPlay DRM)"
-            self.secondaryText = "iOS chặn thu âm thanh từ Netflix / Apple TV+ / Disney+"
+            self.primaryText = "DRM-Protected Content (FairPlay DRM)"
+            self.secondaryText = "iOS blocks audio capture from Netflix / Apple TV+ / Disney+"
             self.currentStyle = .drmWarning
             if self.isActiveSession && !self.isPausedByInterruption {
                 self.enqueueCurrentBannerFrame()
