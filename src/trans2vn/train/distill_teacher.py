@@ -8,7 +8,7 @@ Hard Invariant (AGENTS.md #2 — Commercial Clean Apache-2.0 / MIT Only):
     * Helsinki-NLP/opus-mt-en-vi / ja-vi / zh-vi
 - Immediately REJECTS CC-BY-NC / non-commercial models (NLLB-200, SeamlessM4T, etc.).
 - Builds Document-Level prompts translating 10-20 consecutive dialogue lines into natural
-  spoken Vietnamese (khẩu ngữ tự nhiên) while locking `<reg:...>` pronouns and glossary terms.
+  spoken Vietnamese while locking `<reg:...>` pronouns and glossary terms.
 """
 
 from __future__ import annotations
@@ -96,14 +96,14 @@ FORBIDDEN_MODEL_PATTERNS: tuple[str, ...] = (
 )
 
 REGISTER_GUIDANCE: dict[str, str] = {
-    "minh-ban": "Xưng 'mình' - gọi 'các bạn / mọi người', dùng trợ từ thân thiện (nhé, nha, nè) kiểu Vlog/YouTube.",
-    "toi-ban": "Xưng 'tôi / chúng tôi' - gọi 'anh/chị / các bạn', lịch sự có 'ạ', văn phong tin tức/công việc/kỹ thuật.",
-    "anh-em": "Xưng 'anh' - gọi 'em', tự nhiên thân mật kiểu phim/đời thường (nhé, đấy, đi).",
-    "em-anh": "Xưng 'em' - gọi 'anh', tự nhiên lễ phép/thân mật (ạ, nhé, đấy).",
-    "tao-may": "Xưng 'tao' - gọi 'mày', khẩu ngữ bạn bè suồng sã/game/reaction.",
-    "to-cau": "Xưng 'tớ' - gọi 'cậu', nhẹ nhàng kiểu học đường/anime.",
-    "ta-nguoi": "Xưng 'ta / tại hạ / bổn tọa' - gọi 'ngươi / đạo hữu / các hạ', văn phong cổ trang/tiên hiệp.",
-    "auto": "Tự suy luận cặp xưng hô tự nhiên nhất từ mạch hội thoại và giữ nhất quán xuyên suốt cả đoạn.",
+    "minh-ban": "Use first-person 'mình' and address viewers as 'các bạn / mọi người', with friendly vlog/YouTube particles ('nhé', 'nha', 'nè').",
+    "toi-ban": "Use polite 'tôi / chúng tôi' and address listeners as 'anh/chị / các bạn' with respectful 'ạ' for news, business, or technical topics.",
+    "anh-em": "Use familiar senior-to-junior 'anh' -> 'em' phrasing natural for dramas and everyday dialogue ('nhé', 'đấy', 'đi').",
+    "em-anh": "Use familiar junior-to-senior 'em' -> 'anh' phrasing with warm politeness ('ạ', 'nhé', 'đấy').",
+    "tao-may": "Use rough casual friend/gamer register 'tao' -> 'mày' suitable for gaming, reactions, and banter.",
+    "to-cau": "Use gentle peer/school register 'tớ' -> 'cậu' suitable for slice-of-life and school anime.",
+    "ta-nguoi": "Use archaic historical/wuxia register 'ta / tại hạ / bổn tọa' -> 'ngươi / đạo hữu / các hạ'.",
+    "auto": "Infer the most natural Vietnamese pronoun pair from dialogue context and keep it consistent across the entire block.",
 }
 
 _RE_NUMBERED_LINE = re.compile(r"^\s*(?:\[(\d+)\]|(\d+)[.):-])\s*(.+?)\s*$")
@@ -170,23 +170,23 @@ def build_dialogue_distill_prompt(
     """Build system & user prompt for Document-Level Seq-KD over a 10-20 turn dialogue block."""
     dom = domain if domain in DOMAINS else "general"
     reg = register if register in REGISTERS else "auto"
-    lang_label = {"en": "tiếng Anh", "ja": "tiếng Nhật", "zh": "tiếng Trung"}.get(src_lang, src_lang)
+    lang_label = {"en": "English", "ja": "Japanese", "zh": "Chinese"}.get(src_lang, src_lang)
 
     glossary_block = ""
     if glossary:
         pairs_str = ", ".join(f"{s} -> {t}" for s, t in glossary if s and t)
         if pairs_str:
-            glossary_block = f"\n- Bắt buộc giữ đúng bảng thuật ngữ/tên riêng: {pairs_str}."
+            glossary_block = f"\n- Strictly preserve this terminology/proper-noun glossary: {pairs_str}."
 
     system_prompt = (
-        "Bạn là biên dịch viên phụ đề video chuyên nghiệp cho hệ thống trans2vn.\n"
-        f"Nhiệm vụ: Dịch trọn vẹn đoạn hội thoại {lang_label} sang khẩu ngữ tiếng Việt tự nhiên, "
-        "thoáng ý, đúng mạch cảm xúc nhân vật — TUYỆT ĐỐI KHÔNG dịch word-by-word khô cứng kiểu máy.\n"
-        f"- Chủ đề: <dom:{dom}>\n"
-        f"- Quy tắc xưng hô khóa chặt: <reg:{reg}> — {REGISTER_GUIDANCE[reg]}\n"
-        "- Chú ý thẻ người nói [A]/[B]: khi đổi người nói phải đảo chiều xưng hô tương ứng."
+        "You are a professional video subtitle translator for the trans2vn system.\n"
+        f"Task: Translate the entire {lang_label} dialogue block into natural spoken Vietnamese, "
+        "preserving idioms and character tone — NEVER translate stiffly word-by-word.\n"
+        f"- Domain: <dom:{dom}>\n"
+        f"- Locked pronoun register: <reg:{reg}> — {REGISTER_GUIDANCE[reg]}\n"
+        "- Watch speaker tags [A]/[B]: flip pronoun direction accordingly whenever the speaker changes."
         f"{glossary_block}\n"
-        "- Trả về ĐÚNG số dòng theo định dạng `[1] <bản dịch tiếng Việt NFC>`, không thêm giải thích."
+        "- Return the EXACT number of lines formatted as `[1] <Unicode NFC Vietnamese translation>` with no extra commentary."
     )
 
     lines: list[str] = []
@@ -198,7 +198,7 @@ def build_dialogue_distill_prompt(
         lines.append(f"[{idx}] {spk_prefix}{norm_src}")
 
     user_prompt = (
-        f"Hãy dịch đoạn hội thoại ({len(turns)} câu) sau sang tiếng Việt chuẩn Unicode NFC:\n"
+        f"Translate the following dialogue block ({len(turns)} lines) into Unicode NFC Vietnamese:\n"
         + "\n".join(lines)
     )
     return {
