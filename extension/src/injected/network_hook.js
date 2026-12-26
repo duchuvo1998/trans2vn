@@ -19,7 +19,10 @@
   window.__TRANS2VN_NETWORK_HOOK_INSTALLED__ = true;
 
   const MESSAGE_SOURCE = "trans2vn-network-hook";
+  const CONTENT_SOURCE = "trans2vn-content";
   const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024; // 5 MB safety cap
+  const MAX_REPLAY_BUFFER = 5;
+  const recentPayloads = [];
 
   const markHookInstalled = () => {
     try {
@@ -58,7 +61,11 @@
     const fmtParam = (params.get("fmt") || params.get("format") || "").toLowerCase();
 
     // Extract safe non-sensitive hints only (no pot, signature, expire, auth, cookie).
-    const rawLang = (params.get("lang") || params.get("tlang") || "").toLowerCase().slice(0, 5);
+    const rawLang = (params.get("tlang") || params.get("lang") || "").toLowerCase().slice(0, 5);
+    // Ignore already-Vietnamese subtitle tracks so we do not overwrite foreign tracks.
+    if (rawLang === "vi" || rawLang.startsWith("vi-")) {
+      return null;
+    }
     let langHint = "auto";
     if (rawLang.startsWith("en")) langHint = "en";
     else if (rawLang.startsWith("ja") || rawLang.startsWith("jp")) langHint = "ja";
@@ -169,23 +176,41 @@
     if (!resolvedFormat) {
       return;
     }
+    const msg = {
+      source: MESSAGE_SOURCE,
+      type: "SUBTITLE_PAYLOAD",
+      format: resolvedFormat,
+      payload: text,
+      langHint: (meta && meta.langHint) || "auto",
+      videoIdHint: (meta && meta.videoIdHint) || "",
+      receivedAt: Date.now()
+    };
+    recentPayloads.push(msg);
+    if (recentPayloads.length > MAX_REPLAY_BUFFER) {
+      recentPayloads.shift();
+    }
     try {
-      window.postMessage(
-        {
-          source: MESSAGE_SOURCE,
-          type: "SUBTITLE_PAYLOAD",
-          format: resolvedFormat,
-          payload: text,
-          langHint: (meta && meta.langHint) || "auto",
-          videoIdHint: (meta && meta.videoIdHint) || "",
-          receivedAt: Date.now()
-        },
-        "*"
-      );
+      window.postMessage(msg, "*");
     } catch (_err) {
       // Never disrupt host page execution.
     }
   }
+
+  // Replay buffered subtitle payloads captured at document_start once content script loads at document_idle.
+  window.addEventListener("message", (ev) => {
+    if (!ev || ev.source !== window || !ev.data || ev.data.source !== CONTENT_SOURCE) {
+      return;
+    }
+    if (ev.data.type === "HOOK_READY" && recentPayloads.length > 0) {
+      for (const buffered of recentPayloads) {
+        try {
+          window.postMessage(buffered, "*");
+        } catch (_err) {
+          // Ignore.
+        }
+      }
+    }
+  });
 
   // --- 1. Non-blocking window.fetch hook ---
   if (typeof window.fetch === "function") {

@@ -20,6 +20,7 @@
         : null;
 
   const MESSAGE_SOURCE = "trans2vn-network-hook";
+  const CONTENT_SOURCE = "trans2vn-content";
   const OWN_ATTR = "data-trans2vn-own";
   const NATIVE_TRACK_LABEL = "Vietnamese (Trans2VN)";
 
@@ -197,22 +198,28 @@
       this._audioFallbackTimer = null;
       this._lastLatencyMs = null;
       this._transportLabel = "WS";
+      this._lastEndpointUrl = "";
+      this._serverMaxAsr = null;
       this._liveTranslatedHistory = [];
 
       this._stabilizer = new LiveCaptionStabilizer({
         commitDelayMs: 450,
-        onUpdate: ({ unstable }) => {
+        onUpdate: ({ raw, unstable }) => {
           if (!this._overlay || !this.settings.enabled || isAdPlaying()) return;
-          const committedVi = this._liveTranslatedHistory.slice(-2).join(" ");
-          this._overlay.render({
-            src: unstable,
-            tgt: committedVi,
-            unstable
-          });
+          // Show live DOM text only as pending until current line's translation arrives (avoid stale old lines).
+          if (this.activeTier === 3) {
+            this._overlay.render({
+              src: raw || unstable,
+              tgt: "",
+              unstable: unstable || raw
+            });
+          }
         },
-        onCommit: (deltaText) => {
+        onCommit: (deltaText, fullCommitted) => {
           if (!this.settings.enabled || isAdPlaying()) return;
-          this._requestSingleTranslate(deltaText);
+          if (this.activeTier === 3) {
+            this._requestSingleTranslate(fullCommitted || deltaText);
+          }
         }
       });
     }
@@ -222,6 +229,12 @@
       await this._loadSettings();
       this._connectBackgroundPort();
       this._bindWindowListeners();
+      // Ask MAIN-world network_hook.js to replay any subtitle payload captured at document_start.
+      try {
+        globalObj.postMessage({ source: CONTENT_SOURCE, type: "HOOK_READY" }, "*");
+      } catch (_err) {
+        // Ignore.
+      }
       this._scanAndAttachVideo();
       this._startVideoDiscoveryObserver();
     }
@@ -310,6 +323,10 @@
       }
 
       if (msg.type === "AUDIO_CAPTION_RESULT") {
+        // Ignore stale audio captions once Tier 1/2 synced subtitle tracks are active
+        if (this.activeTier === 1 || this.activeTier === 2) {
+          return;
+        }
         if (this._overlay && !isAdPlaying()) {
           const isFinal = msg.f === 1;
           this._overlay.render({
@@ -325,9 +342,15 @@
 
       if (msg.type === "WS_STATUS") {
         this._transportLabel = msg.transport || "WS";
-        if (this._audioController && msg.endpointUrl) {
+        if (typeof msg.endpointUrl === "string" && msg.endpointUrl) {
+          this._lastEndpointUrl = msg.endpointUrl;
+        }
+        if (typeof msg.maxAsr === "number") {
+          this._serverMaxAsr = msg.maxAsr;
+        }
+        if (this._audioController && this._lastEndpointUrl) {
           this._audioController.setEndpointMode({
-            endpointUrl: msg.endpointUrl,
+            endpointUrl: this._lastEndpointUrl,
             langCode: this._getLangCode()
           });
         }
@@ -411,6 +434,9 @@
       this._sid = `${extractVideoId()}_${Date.now().toString(36)}`;
       this._liveTranslatedHistory = [];
       this._stabilizer.reset();
+      if (this._audioController && this._audioController.isRunning()) {
+        this._audioController.stop();
+      }
       if (this._timeline) this._timeline.reset({ videoId: extractVideoId() });
       if (this._overlay) this._overlay.clear();
       this.activeTier = 0;
@@ -589,14 +615,28 @@
     async _handleInterceptedSubtitlePayload(data) {
       if (!this.parser || !this._timeline || this.settings.mode === "audio") return;
       try {
+        // Ignore hover-preview timedtext responses from other videos on the same page (e.g. YouTube watch page).
+        const curVideoId = extractVideoId();
+        if (
+          data.videoIdHint &&
+          curVideoId.startsWith("yt_") &&
+          curVideoId !== `yt_${data.videoIdHint}`
+        ) {
+          return;
+        }
         const ir = this.parser.parseSubtitle(data.payload, data.format || "auto", {
-          videoId: data.videoIdHint || extractVideoId(),
+          videoId: data.videoIdHint ? `yt_${data.videoIdHint}` : curVideoId,
           srcLang: this.settings.srcLang !== "auto" ? this.settings.srcLang : data.langHint || "auto"
         });
         if (!ir || !ir.cues || !ir.cues.length) return;
 
         this.activeTier = 2;
         this._cancelAudioFallback();
+        // Stop Tier 4 audio capture & Tier 3 stabilizer so synced captions are never overwritten.
+        if (this._audioController && this._audioController.isRunning()) {
+          this._audioController.stop();
+        }
+        this._stabilizer.reset();
         await this._loadCuesIntoTimeline(ir.cues, ir.srcLang, ir.videoId);
       } catch (_err) {
         // Ignore unparseable non-subtitle payloads.
@@ -605,6 +645,9 @@
 
     async _loadCuesIntoTimeline(cues, srcLang, videoId) {
       if (!this._timeline) return;
+      if (this._audioController && this._audioController.isRunning()) {
+        this._audioController.stop();
+      }
       const resolvedLang = this.settings.srcLang !== "auto" ? this.settings.srcLang : srcLang || "auto";
       this._timeline.loadCues(cues, {
         videoId: videoId || extractVideoId(),
@@ -746,9 +789,17 @@
 
     async _activateAudioTier() {
       if (!this.audioMod || !this._video) return;
+      // Do not stream audio when the connected server has no real ASR model loaded (maxAsr === 0).
+      if (this._serverMaxAsr === 0) {
+        if (this._overlay) {
+          this._overlay.setStatusBadge("Turn on CC (No ASR)", false);
+        }
+        return;
+      }
       if (!this._audioController) {
         this._audioController = new this.audioMod.AudioCaptureController({
           langCode: this._getLangCode(),
+          allowPcm16Local: this.audioMod.isLocalhostEndpoint(this._lastEndpointUrl),
           onFrame: (_bytes, meta) => {
             this._postToBackground({
               type: "AUDIO_FRAME",
@@ -770,6 +821,11 @@
               this._overlay.setStatusBadge(errText, true);
             }
           }
+        });
+      } else if (this._lastEndpointUrl) {
+        this._audioController.setEndpointMode({
+          endpointUrl: this._lastEndpointUrl,
+          langCode: this._getLangCode()
         });
       }
       const started = await this._audioController.start(this._video);

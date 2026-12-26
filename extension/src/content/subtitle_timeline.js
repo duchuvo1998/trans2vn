@@ -322,14 +322,16 @@
       const active = this.getActiveCues(currentTimeMs);
       if (!active.length) return null;
       if (active.length === 1) return active[0];
+      // Keep at most the 2 most recent overlapping cues (prevents stale YouTube rolling lines piling up)
+      const recent = active.length > 2 ? active.slice(-2) : active;
       return {
-        id: active[active.length - 1].id,
-        startMs: active[0].startMs,
-        endMs: Math.max(...active.map((c) => c.endMs)),
-        src: active.map((c) => c.src).join("\n"),
-        tgt: active.every((c) => c.tgt) ? active.map((c) => c.tgt).join("\n") : active.map((c) => c.tgt || c.src).join("\n"),
-        translated: active.some((c) => Boolean(c.tgt)),
-        cues: active
+        id: recent[recent.length - 1].id,
+        startMs: recent[0].startMs,
+        endMs: Math.max(...recent.map((c) => c.endMs)),
+        src: recent.map((c) => c.src).join("\n"),
+        tgt: recent.every((c) => c.tgt) ? recent.map((c) => c.tgt).join("\n") : recent.map((c) => c.tgt || c.src).join("\n"),
+        translated: recent.some((c) => Boolean(c.tgt)),
+        cues: recent
       };
     }
 

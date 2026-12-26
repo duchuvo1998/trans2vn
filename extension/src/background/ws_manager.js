@@ -199,6 +199,8 @@ class Trans2VNWSManager {
         statusText,
         transport: snap.state === "offline-wasm" ? "WASM" : snap.state === "local" ? "LOCAL" : "WS",
         endpointUrl: snap.endpointUrl,
+        lanes: snap.lanes,
+        maxAsr: snap.maxAsr,
         isError: false
       });
     } catch (_err) {

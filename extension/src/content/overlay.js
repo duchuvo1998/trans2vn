@@ -25,7 +25,7 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
-      padding: 0 4% 5%;
+      padding: 0 4% 54px;
       box-sizing: border-box;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
     }
@@ -170,12 +170,15 @@
       this._isPseudoFs = false;
       this._lastRendered = { src: "", tgt: "", unstable: "" };
       this._boundHandlers = {};
+      this._resizeObserver = null;
+      this._geometryRaf = null;
     }
 
     attach(videoElement) {
       if (!videoElement || typeof document === "undefined") return;
       if (this._video === videoElement && this._host) {
         this._syncParentContainer();
+        this._syncOverlayGeometry();
         return;
       }
       this.detach();
@@ -192,6 +195,7 @@
 
       this._buildShadowDom();
       this._syncParentContainer();
+      this._syncOverlayGeometry();
       this._bindEvents();
     }
 
@@ -267,11 +271,36 @@
       if (fsEl && fsEl !== this._video) {
         return fsEl;
       }
-      const parent = this._video.parentElement;
-      if (parent && parent !== document.body && parent !== document.documentElement) {
-        return parent;
+
+      // Prefer known player containers that wrap the video with real non-zero layout boxes
+      // (avoids collapsed height:0 wrappers such as YouTube's .html5-video-container).
+      if (typeof this._video.closest === "function") {
+        const knownPlayer = this._video.closest(
+          "#movie_player, .html5-video-player, .bpx-player-video-area, [data-a-target='video-player'], .video-js"
+        );
+        if (knownPlayer && knownPlayer !== this._video && knownPlayer !== document.body) {
+          return knownPlayer;
+        }
       }
-      return document.body || document.documentElement;
+
+      const vRect = typeof this._video.getBoundingClientRect === "function" ? this._video.getBoundingClientRect() : null;
+      const minW = vRect && vRect.width > 0 ? Math.max(120, vRect.width * 0.7) : 120;
+      const minH = vRect && vRect.height > 0 ? Math.max(80, vRect.height * 0.7) : 80;
+
+      let node = this._video.parentElement;
+      let fallbackParent = null;
+      for (let depth = 0; depth < 6 && node && node !== document.body && node !== document.documentElement; depth += 1) {
+        if (!fallbackParent) fallbackParent = node;
+        if (typeof node.getBoundingClientRect === "function") {
+          const r = node.getBoundingClientRect();
+          if (r.width >= minW && r.height >= minH) {
+            return node;
+          }
+        }
+        node = node.parentElement;
+      }
+
+      return fallbackParent || document.body || document.documentElement;
     }
 
     _syncParentContainer() {
@@ -297,6 +326,70 @@
         target.appendChild(this._host);
       }
       this._container = target;
+    }
+
+    _syncOverlayGeometry() {
+      if (!this._host || !this._video || !this._container || this._useNativeTrack) return;
+      if (typeof this._video.getBoundingClientRect !== "function") return;
+
+      const vRect = this._video.getBoundingClientRect();
+      if (vRect.width < 20 || vRect.height < 20) {
+        return;
+      }
+
+      const isViewportFixed =
+        this._container === document.body || this._container === document.documentElement;
+      if (isViewportFixed) {
+        this._host.classList.add("fixed-viewport");
+        this._host.style.left = `${Math.round(vRect.left)}px`;
+        this._host.style.top = `${Math.round(vRect.top)}px`;
+        this._host.style.width = `${Math.round(vRect.width)}px`;
+        this._host.style.height = `${Math.round(vRect.height)}px`;
+        this._host.style.right = "auto";
+        this._host.style.bottom = "auto";
+        return;
+      }
+
+      const cRect =
+        typeof this._container.getBoundingClientRect === "function"
+          ? this._container.getBoundingClientRect()
+          : null;
+      if (!cRect || cRect.width < 20 || cRect.height < 20) {
+        // Ancestor container is collapsed (height:0); pin overlay to the video's viewport rect.
+        this._host.classList.add("fixed-viewport");
+        this._host.style.left = `${Math.round(vRect.left)}px`;
+        this._host.style.top = `${Math.round(vRect.top)}px`;
+        this._host.style.width = `${Math.round(vRect.width)}px`;
+        this._host.style.height = `${Math.round(vRect.height)}px`;
+        this._host.style.right = "auto";
+        this._host.style.bottom = "auto";
+        return;
+      }
+
+      this._host.classList.remove("fixed-viewport");
+      const relLeft = Math.round(vRect.left - cRect.left);
+      const relTop = Math.round(vRect.top - cRect.top);
+      this._host.style.left = `${relLeft}px`;
+      this._host.style.top = `${relTop}px`;
+      this._host.style.width = `${Math.round(vRect.width)}px`;
+      this._host.style.height = `${Math.round(vRect.height)}px`;
+      this._host.style.right = "auto";
+      this._host.style.bottom = "auto";
+    }
+
+    _scheduleGeometrySync() {
+      if (this._geometryRaf !== null) return;
+      const raf = typeof globalObj.requestAnimationFrame === "function" ? globalObj.requestAnimationFrame : null;
+      if (raf) {
+        this._geometryRaf = raf(() => {
+          this._geometryRaf = null;
+          this._syncParentContainer();
+          this._syncOverlayGeometry();
+        });
+      } else {
+        this._syncParentContainer();
+        this._syncOverlayGeometry();
+      }
     }
 
     _ensureNativeTextTrack() {
@@ -388,6 +481,7 @@
       } else {
         this._setRendererMode(false);
         this._syncParentContainer();
+        this._syncOverlayGeometry();
       }
     }
 
@@ -397,17 +491,34 @@
       const onLeavePiP = () => this._handleFullscreenChange();
       const onWebkitBeginFs = () => this._setRendererMode(true);
       const onWebkitEndFs = () => this._handleFullscreenChange();
+      const onLayoutChange = () => this._scheduleGeometrySync();
 
       document.addEventListener("fullscreenchange", onFs);
       document.addEventListener("webkitfullscreenchange", onFs);
+      globalObj.addEventListener("resize", onLayoutChange, { passive: true });
+      globalObj.addEventListener("scroll", onLayoutChange, { passive: true });
       if (this._video) {
         this._video.addEventListener("enterpictureinpicture", onEnterPiP);
         this._video.addEventListener("leavepictureinpicture", onLeavePiP);
         this._video.addEventListener("webkitbeginfullscreen", onWebkitBeginFs);
         this._video.addEventListener("webkitendfullscreen", onWebkitEndFs);
+        this._video.addEventListener("loadedmetadata", onLayoutChange);
+        this._video.addEventListener("playing", onLayoutChange);
       }
 
-      this._boundHandlers = { onFs, onEnterPiP, onLeavePiP, onWebkitBeginFs, onWebkitEndFs };
+      if (typeof globalObj.ResizeObserver === "function" && this._video) {
+        try {
+          this._resizeObserver = new globalObj.ResizeObserver(onLayoutChange);
+          this._resizeObserver.observe(this._video);
+          if (this._container && this._container !== document.body && this._container !== document.documentElement) {
+            this._resizeObserver.observe(this._container);
+          }
+        } catch (_err) {
+          this._resizeObserver = null;
+        }
+      }
+
+      this._boundHandlers = { onFs, onEnterPiP, onLeavePiP, onWebkitBeginFs, onWebkitEndFs, onLayoutChange };
     }
 
     togglePseudoFullscreen() {
@@ -451,6 +562,8 @@
           this._host.style.display = this.visible ? "flex" : "none";
         }
       }
+      this._syncParentContainer();
+      this._syncOverlayGeometry();
       this._refreshDisplay();
     }
 
@@ -485,6 +598,8 @@
         return;
       }
 
+      this._syncParentContainer();
+      this._syncOverlayGeometry();
       this._refreshDisplay();
     }
 
@@ -532,11 +647,31 @@
         document.removeEventListener("fullscreenchange", h.onFs);
         document.removeEventListener("webkitfullscreenchange", h.onFs);
       }
+      if (h.onLayoutChange) {
+        globalObj.removeEventListener("resize", h.onLayoutChange);
+        globalObj.removeEventListener("scroll", h.onLayoutChange);
+      }
+      if (this._resizeObserver) {
+        try {
+          this._resizeObserver.disconnect();
+        } catch (_err) {
+          // Ignore.
+        }
+        this._resizeObserver = null;
+      }
+      if (this._geometryRaf !== null && typeof globalObj.cancelAnimationFrame === "function") {
+        globalObj.cancelAnimationFrame(this._geometryRaf);
+        this._geometryRaf = null;
+      }
       if (this._video && h.onEnterPiP) {
         this._video.removeEventListener("enterpictureinpicture", h.onEnterPiP);
         this._video.removeEventListener("leavepictureinpicture", h.onLeavePiP);
         this._video.removeEventListener("webkitbeginfullscreen", h.onWebkitBeginFs);
         this._video.removeEventListener("webkitendfullscreen", h.onWebkitEndFs);
+        if (h.onLayoutChange) {
+          this._video.removeEventListener("loadedmetadata", h.onLayoutChange);
+          this._video.removeEventListener("playing", h.onLayoutChange);
+        }
       }
       if (this._isPseudoFs) {
         this.togglePseudoFullscreen();
