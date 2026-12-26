@@ -21,7 +21,7 @@
 
   const MESSAGE_SOURCE = "trans2vn-network-hook";
   const OWN_ATTR = "data-trans2vn-own";
-  const NATIVE_TRACK_LABEL = "Tiếng Việt (Trans2VN)";
+  const NATIVE_TRACK_LABEL = "Vietnamese (Trans2VN)";
 
   const DOM_CAPTION_SELECTORS = [
     ".ytp-caption-segment",
@@ -760,7 +760,7 @@
           onDrmSilence: (durationMs) => {
             if (this._overlay) {
               this._overlay.setStatusBadge(
-                `Audio im lặng (${Math.round(durationMs / 1000)}s — DRM/CORS)`,
+                `Silent audio (${Math.round(durationMs / 1000)}s — DRM/CORS)`,
                 true
               );
             }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,10 +13,10 @@
         <span class="logo">T2VN</span>
         <div>
           <h1>Trans2VN</h1>
-          <p class="subtitle">EN / JA / ZH &rarr; Tiếng Việt</p>
+          <p class="subtitle">EN / JA / ZH &rarr; Vietnamese</p>
         </div>
       </div>
-      <label class="switch" title="Bật / Tắt dịch phụ đề">
+      <label class="switch" title="Enable / Disable subtitle translation">
         <input type="checkbox" id="enabledToggle" checked>
         <span class="slider"></span>
       </label>
@@ -35,67 +35,67 @@
 
     <form id="settingsForm" class="form">
       <div class="field">
-        <label for="endpointUrl">WebSocket Endpoint (wss:// hoặc ws://127.0.0.1)</label>
+        <label for="endpointUrl">WebSocket Endpoint (wss:// or ws://127.0.0.1)</label>
         <input type="url" id="endpointUrl" placeholder="wss://your-tunnel.example.com/ws" autocomplete="off">
       </div>
 
       <div class="field">
-        <label for="discoveryUrl">Discovery Registry URL (CF Workers KV, tùy chọn)</label>
+        <label for="discoveryUrl">Discovery Registry URL (CF Workers KV, optional)</label>
         <input type="url" id="discoveryUrl" placeholder="https://trans2vn.workers.dev/endpoints.json" autocomplete="off">
       </div>
 
       <div class="field">
-        <label for="apiToken">API Token (gửi qua auth handshake, không lộ trên URL)</label>
-        <input type="password" id="apiToken" placeholder="Nhập API token..." autocomplete="off">
+        <label for="apiToken">API Token (sent via auth handshake, never in URL)</label>
+        <input type="password" id="apiToken" placeholder="Enter API token..." autocomplete="off">
       </div>
 
       <div class="grid-2">
         <div class="field">
-          <label for="modeSelect">Chế độ bắt nguồn</label>
+          <label for="modeSelect">Capture Mode</label>
           <select id="modeSelect">
-            <option value="auto">Tự động (4 tầng)</option>
-            <option value="caption">Chỉ phụ đề (Mode A)</option>
-            <option value="audio">Âm thanh ASR (Mode B)</option>
+            <option value="auto">Auto (4-Tier Cascade)</option>
+            <option value="caption">Subtitles Only (Mode A)</option>
+            <option value="audio">Audio ASR (Mode B)</option>
           </select>
         </div>
 
         <div class="field">
-          <label for="srcLangSelect">Ngôn ngữ nguồn</label>
+          <label for="srcLangSelect">Source Language</label>
           <select id="srcLangSelect">
-            <option value="auto">Tự nhận diện</option>
-            <option value="en">Tiếng Anh (EN)</option>
-            <option value="ja">Tiếng Nhật (JA)</option>
-            <option value="zh">Tiếng Trung (ZH)</option>
+            <option value="auto">Auto Detect</option>
+            <option value="en">English (EN)</option>
+            <option value="ja">Japanese (JA)</option>
+            <option value="zh">Chinese (ZH)</option>
           </select>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="field">
-          <label for="registerSelect">Xưng hô tiếng Việt</label>
+          <label for="registerSelect">Vietnamese Register</label>
           <select id="registerSelect">
-            <option value="auto">Tự động theo ngữ cảnh</option>
-            <option value="minh-ban">Mình – Bạn (Vlog / Thân thiện)</option>
-            <option value="toi-ban">Tôi – Bạn (Tin tức / Lịch sự)</option>
-            <option value="anh-em">Anh – Em (Phim / Đời thường)</option>
-            <option value="em-anh">Em – Anh (Hậu bối / Tiền bối)</option>
-            <option value="tao-may">Tao – Mày (Anime / Game)</option>
-            <option value="to-cau">Tớ – Cậu (Học đường)</option>
-            <option value="ta-nguoi">Ta – Ngươi (Cổ trang / Tiên hiệp)</option>
+            <option value="auto">Auto (Context-Aware)</option>
+            <option value="minh-ban">minh-ban (Vlog / Friendly)</option>
+            <option value="toi-ban">toi-ban (News / Polite)</option>
+            <option value="anh-em">anh-em (Drama / Familiar)</option>
+            <option value="em-anh">em-anh (Junior to Senior)</option>
+            <option value="tao-may">tao-may (Anime / Gaming)</option>
+            <option value="to-cau">to-cau (School / Peer)</option>
+            <option value="ta-nguoi">ta-nguoi (Historical / Wuxia)</option>
           </select>
         </div>
 
         <div class="field">
-          <label for="domainSelect">Thể loại nội dung</label>
+          <label for="domainSelect">Content Domain</label>
           <select id="domainSelect">
-            <option value="general">Tổng hợp</option>
+            <option value="general">General</option>
             <option value="vlog">Vlog / YouTube</option>
-            <option value="tech">Công nghệ / Dev</option>
-            <option value="news">Tin tức</option>
-            <option value="movie">Phim ảnh</option>
+            <option value="tech">Tech / Dev</option>
+            <option value="news">News</option>
+            <option value="movie">Movies</option>
             <option value="anime">Anime</option>
-            <option value="game">Game / Stream</option>
-            <option value="wuxia">Cổ trang / Tiên hiệp</option>
+            <option value="game">Gaming / Stream</option>
+            <option value="wuxia">Historical / Wuxia</option>
           </select>
         </div>
       </div>
@@ -103,20 +103,20 @@
       <div class="row-between">
         <label class="checkbox-label" for="bilingualToggle">
           <input type="checkbox" id="bilingualToggle">
-          <span>Hiện phụ đề song ngữ (Gốc + Việt)</span>
+          <span>Show bilingual captions (Source + Vietnamese)</span>
         </label>
       </div>
 
       <div class="field">
         <div class="row-between">
-          <label for="fontSizeRange">Cỡ chữ phụ đề</label>
+          <label for="fontSizeRange">Subtitle Font Size</label>
           <span id="fontSizeValue" class="muted">22 px</span>
         </div>
         <input type="range" id="fontSizeRange" min="14" max="38" step="1" value="22">
       </div>
 
       <div class="actions">
-        <button type="submit" id="saveBtn" class="btn primary">Lưu &amp; Kết nối</button>
+        <button type="submit" id="saveBtn" class="btn primary">Save &amp; Connect</button>
         <button type="button" id="pseudoFsBtn" class="btn secondary">Pseudo-FS</button>
       </div>
       <p id="feedbackText" class="feedback" aria-live="polite"></p>

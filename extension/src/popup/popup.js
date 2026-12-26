@@ -44,10 +44,10 @@ function renderStatus(snap) {
 
   if (snap.state === "connected" || snap.state === "local") {
     dot.classList.add("connected");
-    label.textContent = snap.state === "local" ? "Local Sidecar" : "WS Đã kết nối";
+    label.textContent = snap.state === "local" ? "Local Sidecar" : "WS Connected";
   } else if (snap.state === "connecting") {
     dot.classList.add("connecting");
-    label.textContent = "Đang kết nối...";
+    label.textContent = "Connecting...";
   } else {
     dot.classList.add("offline");
     label.textContent = "Offline WASM";
@@ -144,13 +144,13 @@ function bindEvents() {
     }
     const snap = await sendRuntimeMessage({ type: "UPDATE_CONFIG", config });
     renderStatus(snap);
-    setFeedback("Đã lưu cấu hình & đồng bộ.");
+    setFeedback("Settings saved & synced.");
   };
 
   if (form) {
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
-      saveSettings().catch(() => setFeedback("Không thể lưu cấu hình."));
+      saveSettings().catch(() => setFeedback("Failed to save settings."));
     });
   }
 
@@ -169,10 +169,10 @@ function bindEvents() {
         });
         if (tabs[0] && tabs[0].id !== undefined) {
           extApi.tabs.sendMessage(tabs[0].id, { type: "TOGGLE_PSEUDO_FS" }, () => {});
-          setFeedback("Đã bật/tắt Pseudo-Fullscreen.");
+          setFeedback("Toggled Pseudo-Fullscreen.");
         }
       } catch (_err) {
-        setFeedback("Mở tab video trước khi bật Pseudo-FS.");
+        setFeedback("Open a video tab before toggling Pseudo-FS.");
       }
     });
   }

@@ -11,7 +11,7 @@
 (function initTrans2VNOverlay(globalObj) {
   "use strict";
 
-  const NATIVE_TRACK_LABEL = "Tiếng Việt (Trans2VN)";
+  const NATIVE_TRACK_LABEL = "Vietnamese (Trans2VN)";
   const HOST_ATTR = "data-trans2vn-own";
   const PSEUDO_FS_CLASS = "trans2vn-pseudo-fs-active";
 
