@@ -629,6 +629,7 @@ def train_tokenizer(
                 bos_piece=BOS_TOKEN,
                 eos_piece=EOS_TOKEN,
                 unk_piece=UNK_TOKEN,
+                hard_vocab_limit=False,
                 user_defined_symbols=",".join(cfg.user_defined_symbols),
             )
             model_file = Path(f"{prefix}.model")
