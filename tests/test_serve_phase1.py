@@ -481,6 +481,26 @@ class TestAsyncProtocolSessionHandler(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(observed_errors[0]["q"], 4)
         await h.close()
 
+    async def test_no_asr_backend_disables_asr_lane_instead_of_faking_transcripts(self) -> None:
+        h = ProtocolSessionHandler(
+            translator=self.translator,
+            scheduler=BulkheadScheduler(nmt_workers=2, max_asr_sessions=0),
+            config=self.config,
+            asr_backend=None,
+            is_local_client=True,
+        )
+        ok_res = await h.handle_message(encode_json_frame({"t": "auth", "k": "super-secret-token", "v": 1}))
+        self._assert_valid_protocol_frames(ok_res)
+        self.assertEqual(ok_res[0], {"t": "ok", "lanes": ["nmt"], "max_asr": 0})
+
+        loud_pcm = (b"\x00\x20" + b"\x00\xe0") * 160
+        audio_res = await h.handle_message(pack_binary_frame(BINARY_PCM16_LOCAL, 1, 77, loud_pcm))
+        self._assert_valid_protocol_frames(audio_res)
+        self.assertEqual(audio_res[0]["t"], "err")
+        self.assertEqual(audio_res[0]["code"], ERR_ASR_CAPACITY)
+        self.assertEqual(audio_res[0]["q"], 77)
+        await h.close()
+
 
 class TestConfigAndDeploymentArtifacts(unittest.TestCase):
     def test_oracle_a1_yaml_config(self) -> None:

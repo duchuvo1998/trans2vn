@@ -29,7 +29,12 @@ import yaml
 
 from trans2vn.inference.session_memory import SessionMemoryStore
 from trans2vn.inference.translator import TranslatorEngine
-from trans2vn.serve.asr_adapter import StreamingASRBackend, StreamingASRSession, StubStreamingASR
+from trans2vn.serve.asr_adapter import (
+    SherpaOnnxASR,
+    StreamingASRBackend,
+    StreamingASRSession,
+    StubStreamingASR,
+)
 from trans2vn.serve.protocol import (
     BINARY_PCM16_LOCAL,
     ERR_ASR_CAPACITY,
@@ -78,6 +83,8 @@ class ServerConfig:
     max_sessions: int = 1024
     allow_remote_pcm16: bool = False
     model_dirs: dict[str, str] = field(default_factory=dict)
+    asr_model_dir: str = ""
+    asr_num_threads: int = 1
 
     def __post_init__(self) -> None:
         # Hard Invariant #4: permessage-deflate MUST remain disabled.
@@ -136,6 +143,8 @@ class ServerConfig:
             max_sessions=int(session.get("max_sessions", srv.get("max_sessions", 1024))),
             allow_remote_pcm16=bool(srv.get("allow_remote_pcm16", False)),
             model_dirs=dict(nmt.get("model_dirs", {})),
+            asr_model_dir=os.environ.get("TRANS2VN_ASR_MODEL_DIR", str(asr.get("model_dir", ""))),
+            asr_num_threads=int(os.environ.get("TRANS2VN_ASR_NUM_THREADS", asr.get("num_threads", 1))),
         )
         return cfg
 
@@ -204,7 +213,7 @@ class ProtocolSessionHandler:
         self.translator = translator
         self.scheduler = scheduler
         self.config = config
-        self.asr_backend = asr_backend if asr_backend is not None else StubStreamingASR()
+        self.asr_backend = asr_backend
         self.is_local_client = is_local_client
 
         self.authenticated = False
@@ -249,8 +258,10 @@ class ProtocolSessionHandler:
                 self.should_close = True
                 return [build_error(ERR_UNAUTHORIZED, "Invalid authentication token")]
             self.authenticated = True
-            lanes = ["nmt", "asr"] if self.config.max_asr_sessions > 0 else ["nmt"]
-            return [build_auth_ok(lanes=lanes, max_asr=self.config.max_asr_sessions)]
+            asr_ready = self.asr_backend is not None and self.scheduler.max_asr_sessions > 0
+            lanes = ["nmt", "asr"] if asr_ready else ["nmt"]
+            max_asr = self.scheduler.max_asr_sessions if asr_ready else 0
+            return [build_auth_ok(lanes=lanes, max_asr=max_asr)]
 
         if msg_type == "p":
             ts = validate_ping(frame)
@@ -301,8 +312,10 @@ class ProtocolSessionHandler:
             ]
 
         if msg_type == "auth":
-            lanes = ["nmt", "asr"] if self.config.max_asr_sessions > 0 else ["nmt"]
-            return [build_auth_ok(lanes=lanes, max_asr=self.config.max_asr_sessions)]
+            asr_ready = self.asr_backend is not None and self.scheduler.max_asr_sessions > 0
+            lanes = ["nmt", "asr"] if asr_ready else ["nmt"]
+            max_asr = self.scheduler.max_asr_sessions if asr_ready else 0
+            return [build_auth_ok(lanes=lanes, max_asr=max_asr)]
 
         raise ProtocolError(ERR_BAD_FRAME, f"Unsupported frame type: {msg_type!r}")
 
@@ -319,6 +332,16 @@ class ProtocolSessionHandler:
                 build_error(
                     ERR_BAD_FRAME,
                     "Raw PCM16 audio is restricted to local ws://127.0.0.1; use Opus over Internet",
+                    q=frame.seq_id,
+                )
+            ]
+
+        # Reject binary audio cleanly if no real ASR model is configured on this server
+        if self.asr_backend is None:
+            return [
+                build_error(
+                    ERR_ASR_CAPACITY,
+                    "Streaming ASR model not installed on server; enable video captions (CC)",
                     q=frame.seq_id,
                 )
             ]
@@ -414,11 +437,45 @@ class Trans2VNWebSocketServer:
                 inter_threads=config.nmt_inter_threads,
             )
         )
-        self.asr_backend = asr_backend if asr_backend is not None else StubStreamingASR()
+        if asr_backend is not None:
+            self.asr_backend: StreamingASRBackend | None = asr_backend
+        else:
+            self.asr_backend = self._try_load_sherpa_asr(config)
+
+        effective_max_asr = config.max_asr_sessions if self.asr_backend is not None else 0
         self.scheduler = BulkheadScheduler(
             nmt_workers=config.nmt_workers,
-            max_asr_sessions=config.max_asr_sessions,
+            max_asr_sessions=effective_max_asr,
         )
+
+    @staticmethod
+    def _try_load_sherpa_asr(config: ServerConfig) -> StreamingASRBackend | None:
+        """Auto-load real sherpa-onnx streaming ASR only if installed AND model files exist.
+
+        Never silently falls back to StubStreamingASR in live runtime (prevents fabricating fake transcripts).
+        """
+        if not config.asr_model_dir or not SherpaOnnxASR.is_available():
+            return None
+        model_dir = Path(config.asr_model_dir)
+        if not model_dir.exists():
+            return None
+        tokens = model_dir / "tokens.txt"
+        encoders = sorted(model_dir.glob("*encoder*.onnx"))
+        decoders = sorted(model_dir.glob("*decoder*.onnx"))
+        joiners = sorted(model_dir.glob("*joiner*.onnx"))
+        if not (tokens.exists() and encoders and decoders and joiners):
+            return None
+        try:
+            return SherpaOnnxASR(
+                tokens=str(tokens),
+                encoder=str(encoders[0]),
+                decoder=str(decoders[0]),
+                joiner=str(joiners[0]),
+                num_threads=config.asr_num_threads,
+            )
+        except Exception as exc:  # pragma: no cover - optional native runtime
+            logger.warning("Failed to initialize sherpa-onnx ASR from %s: %s", model_dir, exc)
+            return None
 
     @staticmethod
     def _is_local_peer(websocket: Any) -> bool:
@@ -479,6 +536,7 @@ class Trans2VNWebSocketServer:
             return None
         if path in ("/health", "/healthz", "/"):
             models = self._loaded_model_langs()
+            asr_ready = self.asr_backend is not None and self.scheduler.max_asr_sessions > 0
             payload = json.dumps(
                 {
                     "status": "ok",
@@ -486,7 +544,8 @@ class Trans2VNWebSocketServer:
                     "ws_path": "/ws",
                     "models": models,
                     "backend": "ct2-int8" if models else "sample-fallback",
-                    "lanes": ["nmt", "asr"] if self.config.max_asr_sessions > 0 else ["nmt"],
+                    "asr_ready": asr_ready,
+                    "lanes": ["nmt", "asr"] if asr_ready else ["nmt"],
                 },
                 separators=(",", ":"),
             )
