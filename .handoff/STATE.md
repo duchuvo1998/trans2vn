@@ -11,7 +11,7 @@
 ## 1. Snapshot Hiện Tại
 
 - **Cập nhật lúc:** 2026-12-26
-- **Trạng thái tổng thể:** Đã hoàn tất toàn bộ codebase nền tảng **T0 → T5 (Phase 0 → Phase 6)** với **54/54 tests PASS**, **11/11 file JS pass `node --check`**, **0 `innerHTML`**, **0 PyTorch/Transformers/FastAPI trong `serve/` & `inference/`**. Đã chuyển toàn bộ codebase, tài liệu client, `AGENTS.md`, UI extension và tên biến sang tiếng Anh (giữ nguyên tiếng Việt cho `.handoff/` và `plans/`), đồng thời đóng gói & phát hành bộ cài đặt **GitHub Release `v0.1.0`**.
+- **Trạng thái tổng thể:** Đã hoàn tất toàn bộ codebase nền tảng **T0 → T5 (Phase 0 → Phase 6)** + bộ cài đặt local Zero-PyTorch (`LOCAL_SETUP.md`, `configs/serve_local.yaml`, `scripts/setup_models.py` tải & nén 3 model OPUS-MT EN/JA/ZH→VI sang CT2 INT8, hỗ trợ `source.spm`/`target.spm` + `/health` HTTP check) với **55/55 tests PASS**, **11/11 file JS pass `node --check`**, **0 `innerHTML`**, **0 PyTorch/Transformers/FastAPI trong `serve/` & `inference/`**. Đã phát hành bộ cài đặt **GitHub Release `v0.1.0`**.
 - **Task hoàn thành:** `T0`, `T1`, `T2`, `T3`, `T4`, `T5` — **ALL DONE**.
 - **Công việc đang dở:** Không có file nào đang viết dở dang (repo ở trạng thái sạch, toàn bộ test pass).
 
@@ -21,7 +21,7 @@
 
 | Kiểm tra | Lệnh chạy | Kết quả |
 | :--- | :--- | :--- |
-| Full Python Test Suite (`T0`–`T5`) | `PYTHONPATH=src python3 -m unittest discover -s tests -v` | **54/54 PASS (2.63s)** |
+| Full Python Test Suite (`T0`–`T5`) | `PYTHONPATH=src python3 -m unittest discover -s tests -v` | **55/55 PASS (2.94s)** |
 | Hard Invariants & Secret Safety | `bash .agents/skills/atomic-commit/scripts/check_commit_safety.sh` | **PASS** |
 | JS Syntax Check (Extension + CF Worker) | `node --check deploy/cf-worker/worker.js extension/src/**/*.js` | **11/11 PASS** |
 | Desktop Sidecar Launcher Check | `python3 clients/desktop/sidecar_launcher.py --check` | **PASS (Zero-PyTorch, loopback-only)** |
