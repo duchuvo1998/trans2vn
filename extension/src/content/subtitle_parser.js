@@ -322,18 +322,30 @@
         const am = new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, "i").exec(attrs);
         return am ? am[1] : null;
       };
-      const begin = getAttr("begin") || getAttr("start");
+      const begin = getAttr("begin") || getAttr("start") || getAttr("t");
       if (!begin) continue;
       const end = getAttr("end");
-      const dur = getAttr("dur");
+      const dur = getAttr("dur") || getAttr("d");
 
+      const isSrv3Ms = !getAttr("begin") && !getAttr("start") && Boolean(getAttr("t")) && /^\d+(\.\d+)?$/.test(begin);
       const isStartSecOnly = !getAttr("begin") && Boolean(getAttr("start")) && /^\d+(\.\d+)?$/.test(begin);
-      const startMs = isStartSecOnly ? Math.round(parseFloat(begin) * 1000) : parseTtmlTime(begin, tickRate);
+      const startMs = isSrv3Ms
+        ? Math.round(parseFloat(begin))
+        : isStartSecOnly
+          ? Math.round(parseFloat(begin) * 1000)
+          : parseTtmlTime(begin, tickRate);
       let endMs;
       if (end) {
         endMs = parseTtmlTime(end, tickRate);
       } else if (dur) {
-        const durMs = /^\d+(\.\d+)?$/.test(dur) ? Math.round(parseFloat(dur) * 1000) : parseTtmlTime(dur, tickRate);
+        let durMs;
+        if (isSrv3Ms && /^\d+(\.\d+)?$/.test(dur)) {
+          durMs = Math.round(parseFloat(dur));
+        } else if (/^\d+(\.\d+)?$/.test(dur)) {
+          durMs = Math.round(parseFloat(dur) * 1000);
+        } else {
+          durMs = parseTtmlTime(dur, tickRate);
+        }
         endMs = startMs + durMs;
       } else {
         endMs = startMs + 2500;

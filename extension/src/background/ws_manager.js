@@ -546,6 +546,10 @@ class Trans2VNWSManager {
         this._pendingRequests.set(seq, { frame, port, meta: { type: "batch" }, createdAt: Date.now() });
         this._ws.send(JSON.stringify(frame));
       } else {
+        // Trigger background reconnect if server came online while offline fallback serves this batch
+        if (this.config.enabled && !this._connecting) {
+          this.connectWithFailover().catch(() => {});
+        }
         // Automatic Mode A Offline Fallback -> Browser WASM INT8
         const res = await this.wasmTranslator.translateBatch(sanitizedPairs, {
           srcLang: LANG_CODE_TO_STR[frame.l] || "en",

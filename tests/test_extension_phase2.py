@@ -250,6 +250,15 @@ assert.strictEqual(ttmlIr.cues[0].startMs, 1500);
 assert.strictEqual(ttmlIr.cues[0].endMs, 3500);
 assert.strictEqual(ttmlIr.cues[0].text, "Hello & TTML");
 
+// 5b. YouTube srv3 XML (<p t="..." d="..."> in milliseconds)
+const srv3 = '<?xml version="1.0" encoding="utf-8"?><timedtext format="3"><body><p t="2400" d="3100"><s>Hello</s><s> YouTube</s></p></body></timedtext>';
+const srv3Ir = parser.parseSubtitle(srv3, "auto");
+assert.strictEqual(srv3Ir.format, "ttml");
+assert.strictEqual(srv3Ir.cues.length, 1);
+assert.strictEqual(srv3Ir.cues[0].startMs, 2400);
+assert.strictEqual(srv3Ir.cues[0].endMs, 5500);
+assert.strictEqual(srv3Ir.cues[0].text, "Hello YouTube");
+
 // 6. ASS / SSA with override tags
 const ass = [
   "[Events]",
