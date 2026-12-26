@@ -16,6 +16,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hmac
+import http
+import json
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -459,6 +461,39 @@ class Trans2VNWebSocketServer:
         finally:
             await handler.close()
 
+    def _loaded_model_langs(self) -> list[str]:
+        langs: list[str] = []
+        for lang in ("en", "ja", "zh"):
+            ct2 = getattr(self.translator, "_ct2_backend", None)
+            onnx = getattr(self.translator, "_onnx_backend", None)
+            if (ct2 is not None and ct2.has_model(lang)) or (onnx is not None and onnx.has_model(lang)):
+                langs.append(lang)
+        return langs
+
+    def _process_http_request(self, connection: Any, request: Any) -> Any:
+        """Respond to plain HTTP /health and / probes cleanly while letting WebSocket upgrades pass."""
+        path = getattr(request, "path", "")
+        headers = getattr(request, "headers", {})
+        upgrade = str(headers.get("Upgrade", "")).lower() if hasattr(headers, "get") else ""
+        if upgrade == "websocket":
+            return None
+        if path in ("/health", "/healthz", "/"):
+            models = self._loaded_model_langs()
+            payload = json.dumps(
+                {
+                    "status": "ok",
+                    "service": "trans2vn",
+                    "ws_path": "/ws",
+                    "models": models,
+                    "backend": "ct2-int8" if models else "sample-fallback",
+                    "lanes": ["nmt", "asr"] if self.config.max_asr_sessions > 0 else ["nmt"],
+                },
+                separators=(",", ":"),
+            )
+            if hasattr(connection, "respond"):
+                return connection.respond(http.HTTPStatus.OK, payload + "\n")
+        return None
+
     async def serve(self, stop_event: asyncio.Event | None = None) -> None:
         import websockets  # type: ignore[import-not-found]
 
@@ -470,13 +505,16 @@ class Trans2VNWebSocketServer:
             compression=None,
             ping_interval=None,
             max_size=1_048_576,
+            process_request=self._process_http_request,
         ):
+            models = self._loaded_model_langs()
             logger.info(
-                "Trans2VN WS server listening on ws://%s:%d (compression=None, max_asr=%d, heartbeat=%ds)",
+                "Trans2VN WS server listening on ws://%s:%d (compression=None, max_asr=%d, heartbeat=%ds, models=%s)",
                 self.config.host,
                 self.config.port,
                 self.config.max_asr_sessions,
                 self.config.heartbeat_sec,
+                models if models else ["sample-fallback"],
             )
             if stop_event is not None:
                 await stop_event.wait()

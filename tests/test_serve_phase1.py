@@ -27,6 +27,7 @@ import jsonschema
 from trans2vn.inference.session_memory import SessionMemoryStore
 from trans2vn.inference.translator import (
     BoundedLRUCache,
+    CTranslate2Backend,
     TranslationBackend,
     TranslatorEngine,
     make_cache_key,
@@ -203,6 +204,35 @@ class TestSessionMemoryAndTranslator(unittest.TestCase):
         self.assertLessEqual(len(spy.calls[0][0]), len(spy.calls[0][1]))
         # Context tokens packed properly
         self.assertTrue(all("<dom:anime>" in p and "<reg:anh-em>" in p and "<cur>" in p for p in spy.calls[0]))
+
+    def test_ct2_model_meta_autodetects_stock_opus_vs_finetuned(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Stock OPUS-MT layout (source.spm + target.spm, no spm.model) -> raw input format
+            stock_dir = root / "stock"
+            stock_dir.mkdir()
+            (stock_dir / "source.spm").write_bytes(b"")
+            (stock_dir / "target.spm").write_bytes(b"")
+            self.assertEqual(CTranslate2Backend._load_model_meta(stock_dir)["input_format"], "raw")
+
+            # Fine-tuned Trans2VN layout (unified spm.model) -> packed context format
+            ft_dir = root / "finetuned"
+            ft_dir.mkdir()
+            (ft_dir / "spm.model").write_bytes(b"")
+            self.assertEqual(CTranslate2Backend._load_model_meta(ft_dir)["input_format"], "packed")
+
+            # Explicit trans2vn_meta.json overrides autodetection
+            meta_dir = root / "custom"
+            meta_dir.mkdir()
+            (meta_dir / "trans2vn_meta.json").write_text(
+                json.dumps({"input_format": "raw", "source_prefix": ">>vie<< "}),
+                encoding="utf-8",
+            )
+            loaded = CTranslate2Backend._load_model_meta(meta_dir)
+            self.assertEqual(loaded["input_format"], "raw")
+            self.assertEqual(loaded["source_prefix"], ">>vie<< ")
 
 
 class TestProtocolBinaryAndAudio(unittest.TestCase):

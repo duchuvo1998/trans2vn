@@ -10,6 +10,7 @@ Hard Invariants (AGENTS.md #1, #3):
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import threading
 import time
@@ -228,7 +229,8 @@ class CTranslate2Backend(TranslationBackend):
         self.max_decoding_length = max_decoding_length
         self._lock = threading.Lock()
         self._translators: dict[str, Any] = {}
-        self._tokenizers: dict[str, Any] = {}
+        self._tokenizers: dict[str, tuple[Any, Any]] = {}
+        self._model_meta: dict[str, dict[str, Any]] = {}
 
     @staticmethod
     def is_available() -> bool:
@@ -243,10 +245,26 @@ class CTranslate2Backend(TranslationBackend):
         d = self.model_dirs.get(src_lang)
         return bool(d and (d / "model.bin").exists())
 
-    def _ensure_loaded(self, src_lang: str) -> tuple[Any, Any]:
+    @staticmethod
+    def _load_model_meta(model_dir: Path) -> dict[str, Any]:
+        meta_path = model_dir / "trans2vn_meta.json"
+        if meta_path.exists():
+            try:
+                data = json.loads(meta_path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except (OSError, ValueError):
+                pass
+        # Stock OPUS-MT layout uses separate source.spm + target.spm and expects raw source sentences.
+        if not (model_dir / "spm.model").exists() and (model_dir / "source.spm").exists():
+            return {"input_format": "raw", "source_prefix": ""}
+        return {"input_format": "packed", "source_prefix": ""}
+
+    def _ensure_loaded(self, src_lang: str) -> tuple[Any, Any, Any, dict[str, Any]]:
         with self._lock:
             if src_lang in self._translators:
-                return self._translators[src_lang], self._tokenizers[src_lang]
+                src_sp, tgt_sp = self._tokenizers[src_lang]
+                return self._translators[src_lang], src_sp, tgt_sp, self._model_meta[src_lang]
 
             import ctranslate2
             import sentencepiece as spm
@@ -262,13 +280,20 @@ class CTranslate2Backend(TranslationBackend):
                 intra_threads=self.intra_threads,
                 inter_threads=self.inter_threads,
             )
-            sp_path = model_dir / "spm.model"
-            if not sp_path.exists():
-                sp_path = model_dir / "source.spm"
-            sp = spm.SentencePieceProcessor(model_file=str(sp_path))
+            unified_sp = model_dir / "spm.model"
+            src_sp_path = unified_sp if unified_sp.exists() else model_dir / "source.spm"
+            tgt_sp_path = unified_sp if unified_sp.exists() else model_dir / "target.spm"
+            if not tgt_sp_path.exists():
+                tgt_sp_path = src_sp_path
+
+            src_sp = spm.SentencePieceProcessor(model_file=str(src_sp_path))
+            tgt_sp = src_sp if tgt_sp_path == src_sp_path else spm.SentencePieceProcessor(model_file=str(tgt_sp_path))
+            meta = self._load_model_meta(model_dir)
+
             self._translators[src_lang] = translator
-            self._tokenizers[src_lang] = sp
-            return translator, sp
+            self._tokenizers[src_lang] = (src_sp, tgt_sp)
+            self._model_meta[src_lang] = meta
+            return translator, src_sp, tgt_sp, meta
 
     def translate_packed(
         self,
@@ -278,8 +303,14 @@ class CTranslate2Backend(TranslationBackend):
         dom: str = "general",
         reg: str = "auto",
     ) -> list[str]:
-        translator, sp = self._ensure_loaded(src_lang)
-        tokenized = [sp.encode(text, out_type=str) for text in packed_inputs]
+        translator, src_sp, tgt_sp, meta = self._ensure_loaded(src_lang)
+        input_format = str(meta.get("input_format", "packed")).lower()
+        source_prefix = str(meta.get("source_prefix", "") or "")
+        texts = raw_sources if input_format == "raw" else packed_inputs
+        if source_prefix:
+            texts = [f"{source_prefix}{t}" for t in texts]
+
+        tokenized = [src_sp.encode(text, out_type=str) for text in texts]
         results = translator.translate_batch(
             tokenized,
             beam_size=self.beam_size,
@@ -291,7 +322,7 @@ class CTranslate2Backend(TranslationBackend):
         outputs: list[str] = []
         for res in results:
             tokens = res.hypotheses[0] if res.hypotheses else []
-            outputs.append(sp.decode(tokens))
+            outputs.append(tgt_sp.decode(tokens))
         return outputs
 
 
