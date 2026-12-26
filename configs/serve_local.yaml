@@ -1,0 +1,37 @@
+# Trans2VN Serving Configuration — Local PC / Mac / Codespace Testing
+# Runs 100% Zero-PyTorch on CPU (CTranslate2 INT8 + uvloop + websockets).
+# Place converted INT8 models in ./models/ct2/{en,ja,zh}-vi-int8 via:
+#   python scripts/setup_models.py
+
+server:
+  host: "127.0.0.1"
+  port: 8765
+  auth_token_env: "TRANS2VN_AUTH_TOKEN"
+  permessage_deflate: false
+  heartbeat_sec: 25
+  auth_timeout_sec: 10.0
+  allow_remote_pcm16: false
+
+nmt:
+  workers: 2
+  intra_threads: 2
+  inter_threads: 1
+  lru_cache_size: 50000
+  compute_type: "int8"
+  beam_size: 1
+  model_dirs:
+    en: "models/ct2/en-vi-int8"
+    ja: "models/ct2/ja-vi-int8"
+    zh: "models/ct2/zh-vi-int8"
+
+asr:
+  max_asr_sessions: 2
+  drm_silence_sec: 3.0
+  num_threads: 1
+  model_dir: "models/sherpa-onnx"
+
+session:
+  max_sessions: 1024
+  ttl_sec: 1800
+  max_prev: 5
+  max_glossary: 200
