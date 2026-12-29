@@ -1,0 +1,168 @@
+name: Build iOS IPA Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag to attach the .ipa files to (e.g. v0.2.0-ios). Leave empty for workflow artifacts only."
+        required: false
+        default: ""
+      version:
+        description: "Marketing version (e.g. 0.2.0)"
+        required: false
+        default: "0.2.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build iOS Release (.ipa)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & macOS environment
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Determine release version & tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            VER="${TAG#v}"
+            VER="${VER%%-*}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+            VER="${{ inputs.version }}"
+          else
+            TAG=""
+            VER="${{ inputs.version }}"
+          fi
+          VER="${VER:-0.2.0}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved version=${VER}, build=${GITHUB_RUN_NUMBER}, tag=${TAG:-<none>}"
+
+      - name: Generate Xcode project from clients/ios/project.yml
+        working-directory: clients/ios
+        run: |
+          xcodegen generate --spec project.yml
+          ls -la Trans2VN.xcodeproj
+
+      - name: Verify iOS Hard Invariants before compilation
+        run: |
+          if grep -rnE 'import\s+(UIKit|SwiftUI|CoreML|AVFoundation|URLSession)' clients/ios/BroadcastExtension/SampleHandler.swift; then
+            echo "ERROR: Forbidden heavy import detected in BroadcastExtension/SampleHandler.swift"
+            exit 1
+          fi
+          if grep -rn 'innerHTML' extension/; then
+            echo "ERROR: Forbidden innerHTML detected in extension/"
+            exit 1
+          fi
+
+      - name: Build unsigned Release app bundle (iphoneos arm64)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project clients/ios/Trans2VN.xcodeproj \
+            -scheme Trans2VN \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            MARKETING_VERSION="${{ steps.meta.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.build_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package All-in-One & Lite unsigned .ipa files
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ steps.meta.outputs.version }}"
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Trans2VN.app"
+          OUT_DIR="dist/ios-ipa"
+          mkdir -p "$OUT_DIR"
+
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Trans2VN"
+          test -d "$APP_PATH/PlugIns/Trans2VNBroadcastExtension.appex"
+          test -d "$APP_PATH/PlugIns/Trans2VNSafariExtension.appex"
+          test -f "$APP_PATH/PlugIns/Trans2VNSafariExtension.appex/manifest.json"
+          test -f "$APP_PATH/PlugIns/Trans2VNSafariExtension.appex/src/background/ws_manager.js"
+
+          file "$APP_PATH/Trans2VN"
+          file "$APP_PATH/PlugIns/Trans2VNBroadcastExtension.appex/Trans2VNBroadcastExtension"
+
+          # 1) All-in-One IPA (MainApp + ReplayKit BroadcastExtension + Safari Web Extension)
+          rm -rf build/ipa-all && mkdir -p build/ipa-all/Payload
+          cp -R "$APP_PATH" build/ipa-all/Payload/Trans2VN.app
+          (cd build/ipa-all && zip -qry "../../${OUT_DIR}/Trans2VN-v${VER}-ios-all-in-one-unsigned.ipa" Payload)
+
+          # 2) Lite IPA (MainApp + ReplayKit BroadcastExtension only — 2 App IDs for free Apple ID sideloading)
+          rm -rf build/ipa-lite && mkdir -p build/ipa-lite/Payload
+          cp -R "$APP_PATH" build/ipa-lite/Payload/Trans2VN.app
+          rm -rf build/ipa-lite/Payload/Trans2VN.app/PlugIns/Trans2VNSafariExtension.appex
+          (cd build/ipa-lite && zip -qry "../../${OUT_DIR}/Trans2VN-v${VER}-ios-lite-unsigned.ipa" Payload)
+
+          (cd "$OUT_DIR" && shasum -a 256 *.ipa > SHA256SUMS-ios.txt)
+          ls -lh "$OUT_DIR"
+          cat "$OUT_DIR/SHA256SUMS-ios.txt"
+
+      - name: Upload .ipa workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: trans2vn-ios-ipa-v${{ steps.meta.outputs.version }}
+          path: dist/ios-ipa/*
+          if-no-files-found: error
+
+      - name: Publish .ipa assets to GitHub Release
+        if: steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Uploading .ipa files to existing release $TAG..."
+            gh release upload "$TAG" dist/ios-ipa/* --clobber
+          else
+            echo "Creating new GitHub Release $TAG..."
+            cat > /tmp/ios_release_notes.md <<EOF
+          ## Trans2VN iOS Client v${VER} (Unsigned IPA)
+
+          Built on macOS Xcode (\`iphoneos\` ARM64, iOS 15.0+).
+
+          ### Downloads
+          - **\`Trans2VN-v${VER}-ios-all-in-one-unsigned.ipa\`** — Full 3-target bundle (Main App + ReplayKit Audio Broadcast Extension + Safari Web Extension). Best for paid Apple Developer accounts, TrollStore, or Sideloadly.
+          - **\`Trans2VN-v${VER}-ios-lite-unsigned.ipa\`** — 2-target bundle (Main App + ReplayKit Audio Broadcast Extension only; uses 2 App IDs so it fits alongside AltStore/SideStore on a free Apple ID).
+          - **\`SHA256SUMS-ios.txt\`** — SHA-256 verification checksums.
+
+          ### Installation (Sideloading)
+          1. Download the desired \`.ipa\` file.
+          2. Sign & install to your iPhone/iPad using **Sideloadly**, **AltStore**, **SideStore**, or **TrollStore**.
+          3. Open **Trans2VN**, enter your WebSocket Server URL (\`wss://...\` or local \`ws://127.0.0.1:8765\`) and auth token, then tap **Start PiP Session** or the **ReplayKit Broadcast** icon.
+          4. *(All-in-One only)* Enable the Safari Web Extension under **iOS Settings -> Safari -> Extensions -> Trans2VN**.
+          EOF
+            gh release create "$TAG" dist/ios-ipa/* \
+              --title "Trans2VN iOS Client ${TAG}" \
+              --notes-file /tmp/ios_release_notes.md
+          fi
