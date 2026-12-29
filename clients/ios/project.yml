@@ -1,0 +1,88 @@
+name: Trans2VN
+options:
+  bundleIdPrefix: com.trans2vn
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    ENABLE_BITCODE: NO
+    ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: NO
+
+targets:
+  Trans2VN:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: MainApp
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared/MmapRingBuffer.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trans2vn.app
+        INFOPLIST_FILE: MainApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: MainApp/Trans2VN.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    dependencies:
+      - target: Trans2VNBroadcastExtension
+        embed: true
+      - target: Trans2VNSafariExtension
+        embed: true
+
+  Trans2VNBroadcastExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: BroadcastExtension/SampleHandler.swift
+      - path: Shared/MmapRingBuffer.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trans2vn.app.BroadcastExtension
+        INFOPLIST_FILE: BroadcastExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BroadcastExtension/BroadcastExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+
+  Trans2VNSafariExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: SafariExtension/SafariWebExtensionHandler.swift
+      - path: ../../extension/manifest.json
+        buildPhase: resources
+      - path: ../../extension/src
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trans2vn.app.SafariExtension
+        INFOPLIST_FILE: SafariExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: SafariExtension/SafariExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+
+schemes:
+  Trans2VN:
+    build:
+      targets:
+        Trans2VN: all
+        Trans2VNBroadcastExtension: all
+        Trans2VNSafariExtension: all
+    archive:
+      config: Release

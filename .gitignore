@@ -36,3 +36,8 @@ deploy/secrets/
 Thumbs.db
 tmp/
 *.log
+
+# iOS Build Artifacts (generated from clients/ios/project.yml)
+*.ipa
+*.xcarchive
+clients/ios/*.xcodeproj/

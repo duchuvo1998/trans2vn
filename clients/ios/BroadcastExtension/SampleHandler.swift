@@ -10,6 +10,7 @@
 //     scratch buffers and write directly into App Group `MmapRingBuffer`.
 //
 
+import CoreAudio
 import CoreAudioTypes
 import CoreMedia
 import Darwin

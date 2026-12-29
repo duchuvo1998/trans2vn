@@ -48,19 +48,20 @@ picker.preferredExtension = "com.trans2vn.app.BroadcastExtension"
 picker.showsMicrophoneButton = false
 ```
 
-### E. Integrating Safari Web Extension From `extension/`
-Run on macOS from the `trans2vn/` repository root:
+### E. Automated IPA Build (XcodeGen + GitHub Actions `macos-latest`)
+This directory ships with a complete [`project.yml`](project.yml) (XcodeGen) covering all 3 targets (`Trans2VN`, `Trans2VNBroadcastExtension`, `Trans2VNSafariExtension`) and a GitHub Actions workflow (`.github/workflows/build-ios-ipa.yml`) that builds two unsigned Release `.ipa` bundles on `macos-latest`:
+
+- **`Trans2VN-v<ver>-ios-all-in-one-unsigned.ipa`**: Full 3-target bundle (Main App + ReplayKit Broadcast Extension + Safari Web Extension).
+- **`Trans2VN-v<ver>-ios-lite-unsigned.ipa`**: 2-target bundle (Main App + ReplayKit Broadcast Extension only — consumes 2 App IDs so it fits free Apple ID sideloading via AltStore/SideStore).
+
+To generate the Xcode project locally on macOS:
 
 ```bash
-xcrun safari-web-extension-converter extension/ \
-  --project-location clients/ios/SafariGenerated \
-  --app-name Trans2VN \
-  --bundle-identifier com.trans2vn.app \
-  --ios-only \
-  --swift
+cd clients/ios
+brew install xcodegen
+xcodegen generate --spec project.yml
+open Trans2VN.xcodeproj
 ```
-
-Then merge the generated `SafariExtension` target into the unified workspace alongside `MainApp` and `BroadcastExtension`.
 
 ---
 

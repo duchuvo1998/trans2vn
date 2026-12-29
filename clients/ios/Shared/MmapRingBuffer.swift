@@ -20,6 +20,13 @@ import Foundation
 
 public enum Trans2VNIPCConstants {
     public static let appGroupIdentifier = "group.com.trans2vn.shared"
+    public static var resolvedAppGroupIdentifier: String {
+        if let custom = Bundle.main.object(forInfoDictionaryKey: "Trans2VNAppGroupID") as? String,
+           !custom.isEmpty {
+            return custom
+        }
+        return appGroupIdentifier
+    }
     public static let ringBufferFilename = "trans2vn_audio_ring_v1.mmap"
 
     /// 256 KiB data region = 131,072 Int16 samples = ~8.19 seconds at 16 kHz mono.
@@ -86,9 +93,9 @@ public final class DarwinNotificationBridge {
 
     private static let darwinCallback: CFNotificationCallback = { _, _, name, _, _ in
         guard let rawName = name?.rawValue as String? else { return }
-        lock.lock()
-        let callback = handlers[rawName]
-        lock.unlock()
+        DarwinNotificationBridge.lock.lock()
+        let callback = DarwinNotificationBridge.handlers[rawName]
+        DarwinNotificationBridge.lock.unlock()
         callback?()
     }
 }
@@ -163,7 +170,7 @@ public final class MmapRingBuffer {
 
     public init(
         role: MmapRingBufferRole,
-        appGroupID: String = Trans2VNIPCConstants.appGroupIdentifier,
+        appGroupID: String = Trans2VNIPCConstants.resolvedAppGroupIdentifier,
         filename: String = Trans2VNIPCConstants.ringBufferFilename,
         capacityBytes: UInt32 = Trans2VNIPCConstants.defaultCapacityBytes
     ) throws {
